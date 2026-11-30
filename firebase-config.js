@@ -1,6 +1,6 @@
 // Firebase Web config: public client configuration. Never put service-account keys here.
 export const firebaseConfig = {
-  apiKey: "AIzaSyBBWGG-4f5PaEU0pzIc4rAfSyHjGHscl8",
+  apiKey: "AIzaSyBBWGG-4f5PaEU0pzIc4rAfSyHjGHsclu8",
   authDomain: "apna-fund.firebaseapp.com",
   projectId: "apna-fund",
   storageBucket: "apna-fund.firebasestorage.app",
