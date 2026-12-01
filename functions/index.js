@@ -28,15 +28,16 @@ exports.finalizeLoan = onCall({ region: "asia-south1" }, async (request) => {
     const activeMembers = (payload.members || []).filter(m => (m.status || "Active") === "Active");
     const eligible = activeMembers.filter(m => loan.borrowerMemberId === "EXTERNAL" || m.id !== loan.borrowerMemberId);
     if (!eligible.length) throw new HttpsError("failed-precondition", "वोट देने योग्य सक्रिय सदस्य नहीं मिले।");
-    const memberRefs = eligible.map(m => db.doc("members/" + m.uid));
+    const memberProfilesQuery = db.collection("members");
     const voteRefs = eligible.map(m => db.doc("loanVotes/" + loanId + "_" + m.id));
-    const [memberSnaps, voteSnaps] = await Promise.all([
-      Promise.all(memberRefs.map(ref => tx.get(ref))),
+    const [memberProfilesSnap, voteSnaps] = await Promise.all([
+      tx.get(memberProfilesQuery),
       Promise.all(voteRefs.map(ref => tx.get(ref)))
     ]);
-    const unapproved = eligible.filter((m, i) => !memberSnaps[i].exists ||
-      memberSnaps[i].data().approved !== true ||
-      memberSnaps[i].data().memberId !== m.id);
+    const approvedMemberIds = new Set(memberProfilesSnap.docs
+      .filter(d => d.data().approved === true && d.data().role === "member")
+      .map(d => d.data().memberId));
+    const unapproved = eligible.filter(m => !approvedMemberIds.has(m.id));
     if (unapproved.length) throw new HttpsError("failed-precondition",
       "इन सक्रिय सदस्यों का Member Login/Admin approval पूरा नहीं है: " + unapproved.map(m => m.id).join(", "));
     const choices = voteSnaps.map(s => s.exists ? s.data().choice : "");
