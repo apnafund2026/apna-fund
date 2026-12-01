@@ -133,7 +133,9 @@ function buildMemberSummary(payload){
   const member=members.find(m=>m.id===x.member);
   const principal=Math.max(0,Number(x.amount||0)-Number(x.principalPaid??x.paid??0));
   const days=Math.max(0,Math.floor((new Date().setHours(0,0,0,0)-new Date((x.date||new Date().toISOString().slice(0,10))+"T00:00:00"))/86400000));
-  const rate=Number(x.rate||2);
+  const plannedDays=Math.max(0,Math.floor((new Date((x.due||x.date||new Date().toISOString().slice(0,10))+"T00:00:00")-new Date((x.date||new Date().toISOString().slice(0,10))+"T00:00:00"))/86400000));
+  const plannedMonths=plannedDays/30;
+  const rate=String(x.type||"").startsWith("External")?3:(plannedMonths>6?3:2);
   const interest=Math.max(0,principal*rate/100*days/30-Number(x.interestPaid||0));
   return {memberId:String(x.member||""),memberName:x.member==="EXTERNAL"?(x.externalName||"बाहरी व्यक्ति"):(member?.name||x.member||"सदस्य"),amount:Number(x.amount||0),principalOutstanding:principal,interestEstimate:interest,totalOutstanding:principal+interest,due:String(x.due||""),status:String(x.status||""),type:String(x.type||"")};
  });
