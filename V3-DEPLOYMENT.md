@@ -5,6 +5,7 @@
 - Admin login remains Admin email + password.
 - Members no longer see loan voting controls.
 - Approved members can submit a Member Loan application from the Member Portal; they can view only their own application status.
+- Added a private “My Account / मेरा हिसाब” panel: each member reads only their own published savings entries, loan balances, interest, repayments and payment history. Admin publishes per-member summaries after cloud saves and on Admin login.
 - Admin can refresh the loan-request inbox, then approve or reject each request. Member loan requests are tied to the authenticated member UID and Member ID in Firestore Rules.
 - Only the authenticated Admin may approve or reject a pending loan request.
 - Firestore rules allow only the Admin to change a pending request's status to Approved or Not Approved.
@@ -26,4 +27,4 @@
 7. Confirm Firebase remains on Spark; do not deploy or enable Cloud Functions.
 
 ## Not production-ready
-Private member savings/repayment ledgers, secure document Storage uploads, legally valid e-sign/DSC, scheduled reminders, robust server-side financial calculations and 70% cap enforcement, complete audit export, migration of legacy records, and independent security review remain outstanding. Do not enter real money records or identity documents until these controls are implemented and reviewed.
+Secure document Storage uploads, legally valid e-sign/DSC, scheduled reminders, robust server-side financial calculations and 70% cap enforcement, complete audit export, migration of legacy records, and independent security review remain outstanding. The new private account ledger is code-added but has not been runtime-tested or published to Firebase; its Firestore rule must be published before member access can work. Do not enter real money records or identity documents until these controls are implemented and reviewed.
