@@ -42,8 +42,11 @@ service cloud.firestore {
       }
       allow read: if isAdmin() || (
         isApprovedMember() &&
-        resource.data.memberId ==
-          get(/databases/$(database)/documents/members/$(request.auth.uid)).data.memberId
+        (
+          !exists(/databases/$(database)/documents/loanVotes/$(voteId)) ||
+          resource.data.memberId ==
+            get(/databases/$(database)/documents/members/$(request.auth.uid)).data.memberId
+        )
       );
       allow create: if validMemberVote();
       allow update, delete: if false;
