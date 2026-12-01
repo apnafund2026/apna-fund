@@ -36,28 +36,12 @@ service cloud.firestore {
         && request.resource.data.amount > 0
         && request.resource.data.rate in [2, 3]
         && request.resource.data.borrowerMemberId is string;
-      // Final decisions are made only by the trusted Cloud Function (Admin SDK).
-      allow update, delete: if false;
-    }
-    match /loanVotes/{voteId} {
-      function loan() {
-        return get(/databases/$(database)/documents/loanRequests/$(request.resource.data.loanId));
-      }
-      function validVote() {
-        return isApprovedMember()
-          && request.resource.data.memberId == memberDoc().data.memberId
-          && request.resource.data.choice in ["Approve", "Not approve"]
-          && request.resource.data.loanId is string
-          && exists(/databases/$(database)/documents/loanRequests/$(request.resource.data.loanId))
-          && loan().data.status == "Pending Approval"
-          && loan().data.borrowerMemberId != request.resource.data.memberId
-          && voteId == request.resource.data.loanId + "_" + request.resource.data.memberId
-          && request.resource.data.keys().hasOnly(["loanId", "memberId", "choice", "updatedAt"]);
-      }
-      allow read: if isAdmin() || (isApprovedMember() &&
-        resource.data.memberId == memberDoc().data.memberId);
-      allow create: if validVote();
-      allow update, delete: if false;
+      // Only the Admin may decide a pending loan; members cannot vote or edit requests.
+      allow update: if isAdmin()
+        && resource.data.status == "Pending Approval"
+        && request.resource.data.status in ["Approved", "Not Approved"]
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "decisionAt"]);
+      allow delete: if false;
     }
     match /groupData/{docId} {
       allow read, write: if isAdmin() && docId == "main";
