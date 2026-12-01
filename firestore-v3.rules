@@ -1,0 +1,75 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() {
+      return signedIn() && request.auth.uid == "s6K2AHjAqvdGRKhQ3ryrz2GPyAC3";
+    }
+    function memberDoc() {
+      return get(/databases/$(database)/documents/members/$(request.auth.uid));
+    }
+    function isApprovedMember() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/members/$(request.auth.uid))
+        && memberDoc().data.approved == true
+        && memberDoc().data.role == "member";
+    }
+    match /registrationRequests/{memberId} {
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.memberId == memberId
+        && request.resource.data.status == "Pending"
+        && request.resource.data.name is string
+        && request.resource.data.phone is string;
+      allow read, update, delete: if isAdmin();
+    }
+    match /members/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid && resource.data.approved == true);
+      allow create, update, delete: if isAdmin();
+    }
+    match /loanRequests/{loanId} {
+      allow read: if isAdmin() || isApprovedMember();
+      allow create: if isAdmin()
+        && request.resource.data.loanId == loanId
+        && request.resource.data.status == "Pending Approval"
+        && request.resource.data.amount is number
+        && request.resource.data.amount > 0
+        && request.resource.data.rate in [2, 3]
+        && request.resource.data.borrowerMemberId is string;
+      // Final decisions are made only by the trusted Cloud Function (Admin SDK).
+      allow update, delete: if false;
+    }
+    match /loanVotes/{voteId} {
+      function loan() {
+        return get(/databases/$(database)/documents/loanRequests/$(request.resource.data.loanId));
+      }
+      function validVote() {
+        return isApprovedMember()
+          && request.resource.data.memberId == memberDoc().data.memberId
+          && request.resource.data.choice in ["Approve", "Not approve"]
+          && request.resource.data.loanId is string
+          && exists(/databases/$(database)/documents/loanRequests/$(request.resource.data.loanId))
+          && loan().data.status == "Pending Approval"
+          && loan().data.borrowerMemberId != request.resource.data.memberId
+          && voteId == request.resource.data.loanId + "_" + request.resource.data.memberId
+          && request.resource.data.keys().hasOnly(["loanId", "memberId", "choice", "createdAt"]);
+      }
+      allow read: if isAdmin() || (isApprovedMember() &&
+        resource.data.memberId == memberDoc().data.memberId);
+      allow create: if validVote();
+      allow update, delete: if false;
+    }
+    match /groupData/{docId} {
+      allow read, write: if isAdmin() && docId == "main";
+    }
+    match /groupSummary/{docId} {
+      allow read: if isAdmin() || (isApprovedMember() && docId == "main");
+      allow write: if isAdmin();
+    }
+    match /publicLoans/{docId} {
+      allow read: if isAdmin() || (isApprovedMember() && docId == "main");
+      allow write: if isAdmin();
+    }
+    match /{document=**} { allow read, write: if false; }
+  }
+}
