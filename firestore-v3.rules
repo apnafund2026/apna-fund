@@ -65,6 +65,15 @@ service cloud.firestore {
       allow read: if isAdmin() || (isApprovedMember() && docId == "main");
       allow write: if isAdmin();
     }
+    match /memberLoanStatus/{uid}/requests/{loanId} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid && isApprovedMember());
+      allow create: if signedIn() && request.auth.uid == uid && isApprovedMember()
+        && request.resource.data.loanId == loanId
+        && request.resource.data.status == "Pending Approval"
+        && request.resource.data.amount is number
+        && request.resource.data.amount > 0;
+      allow update, delete: if isAdmin();
+    }
     match /{document=**} { allow read, write: if false; }
   }
 }
