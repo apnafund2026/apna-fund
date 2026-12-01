@@ -149,6 +149,15 @@ window.memberLogin=async()=>{
 };
 window.apnaCreateLoanRequest=async(loan)=>{if(!auth.currentUser||auth.currentUser.uid!==ADMIN_UID)throw new Error("केवल Admin आवेदन भेज सकता है");await setDoc(doc(store,"loanRequests",String(loan.id)),{loanId:String(loan.id),borrowerMemberId:loan.member,externalName:String(loan.externalName||""),amount:Number(loan.amount),type:String(loan.type||""),rate:Number(loan.rate),date:String(loan.date),due:String(loan.due),status:"Pending Approval",createdAt:serverTimestamp()});};
 window.apnaFinalizeLoanRequest=async(loanId,status)=>{if(!auth.currentUser||auth.currentUser.uid!==ADMIN_UID)throw new Error('Admin login जरूरी है');if(status!=="Approved"&&status!=="Not Approved")throw new Error("अमान्य निर्णय");await updateDoc(doc(store,"loanRequests",String(loanId)),{status,decisionAt:serverTimestamp()});};
+window.memberLogout=async()=>{await signOut(auth);document.getElementById('memberView').classList.add('hidden');document.getElementById('loginView').classList.remove('hidden');document.getElementById('memberLoginPass').value='';};
+window.loadRegistrationRequests=async()=>{
+ const box=document.getElementById('registrationRequests'); box.textContent='लोड हो रहा है...';
+ try{const snap=await getDocs(collection(store,'registrationRequests')); const rows=snap.docs.map(d=>({id:d.id,...d.data()})).filter(x=>x.status==='Pending');
+  box.innerHTML=rows.length?'<div class="tablewrap"><table><tr><th>Member ID</th><th>नाम / मोबाइल</th><th>कार्रवाई</th></tr>'+rows.map(x=>'<tr><td>'+x.memberId+'</td><td>'+String(x.name).replace(/[&<>\"']/g,'')+'<br>'+x.phone+'</td><td><button class="btn small" onclick="approveRegistration(\''+x.memberId+'\',\''+x.uid+'\')">Approve</button> <button class="btn small danger" onclick="rejectRegistration(\''+x.memberId+'\')">Reject</button></td></tr>').join('')+'</table></div>':'अभी कोई Pending Registration नहीं है।';
+ }catch(e){console.error(e);box.textContent='लिस्ट नहीं खुली: '+e.message;}
+};
+window.approveRegistration=async(id,uid)=>{if(!confirm(id+' को सदस्य के रूप में मंजूर करें?'))return;try{const req=await getDoc(doc(store,'registrationRequests',id));if(!req.exists()||req.data().uid!==uid)throw new Error('Registration record नहीं मिला।');const r=req.data();await setDoc(doc(store,'members',uid),{memberId:id,name:r.name,phone:r.phone,approved:true,role:'member',approvedAt:serverTimestamp()});await updateDoc(doc(store,'registrationRequests',id),{status:'Approved',approvedAt:serverTimestamp()});alert('Member मंजूर हो गया। अब वह Member ID + Password से Login कर सकता है।');loadRegistrationRequests();}catch(e){alert('Approval नहीं हुआ: '+e.message);}};
+window.rejectRegistration=async(id)=>{if(!confirm(id+' का Registration Reject करें?'))return;try{await updateDoc(doc(store,'registrationRequests',id),{status:'Rejected',rejectedAt:serverTimestamp()});alert('Registration Reject हो गया।');loadRegistrationRequests();}catch(e){alert('Reject नहीं हुआ: '+e.message);}};
 window.apnaFirebaseLogin = async () => {
   const email = document.getElementById('loginEmail').value.trim();
   const password = document.getElementById('loginPass').value;
