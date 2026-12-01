@@ -28,7 +28,7 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
     }
     match /loanRequests/{loanId} {
-      allow read: if isAdmin() || isApprovedMember();
+      allow read: if isAdmin();
       allow create: if isAdmin()
         && request.resource.data.loanId == loanId
         && request.resource.data.status == "Pending Approval"
