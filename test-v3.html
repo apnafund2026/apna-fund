@@ -8,7 +8,7 @@
 @media(min-width:700px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}.wrap{padding:18px}.top{padding-left:max(18px,calc((100% - 944px)/2));padding-right:max(18px,calc((100% - 944px)/2))}}
 </style></head><body>
 <div id="loginView" class="login"><div class="top" style="border-radius:16px;margin-bottom:12px"><div class="brand">APNA FUND - TEST</div><div class="sub">Savings • Loan • Group Records</div></div><div class="panel"><h3 id="loginTitle">लॉगिन चुनें</h3><div class="actions" style="margin-bottom:12px"><button class="btn" type="button" onclick="showLoginMode('member')">Member Login</button><button class="btn secondary" type="button" onclick="showLoginMode('admin')">Admin Login</button></div><section id="memberLoginBox"><h3>Member ID Login</h3><div class="field"><label>Member ID</label><input id="memberLoginId" autocomplete="username" placeholder="जैसे AF001"></div><div class="field"><label>Password</label><input id="memberLoginPass" type="password" autocomplete="current-password" placeholder="अपना Password"></div><button class="btn" style="width:100%" type="button" onclick="memberLogin()">Member Login</button><p class="muted" style="margin:10px 0"><button class="btn secondary" type="button" onclick="toggleRegister(true)">नया सदस्य? Registration करें</button></p><div id="registerBox" class="hidden"><hr style="border:0;border-top:1px solid var(--line);margin:12px 0"><h3>नया सदस्य Registration</h3><div class="field"><label>Member ID (Admin से मिला)</label><input id="regMemberId" placeholder="जैसे AF001"></div><div class="field"><label>पूरा नाम</label><input id="regName" placeholder="अपना नाम"></div><div class="field"><label>मोबाइल नंबर</label><input id="regPhone" inputmode="numeric" maxlength="10" placeholder="10 अंकों का नंबर"></div><div class="field"><label>नया Password (कम से कम 8 अक्षर)</label><input id="regPass" type="password" autocomplete="new-password"></div><button class="btn" style="width:100%" type="button" onclick="registerMember()">Registration भेजें</button><p class="muted">Registration के बाद Admin की मंजूरी जरूरी है। मंजूरी मिलने तक Member Portal नहीं खुलेगा।</p></div></section><section id="adminLoginBox" class="hidden"><h3>Admin Login</h3><div class="field"><label>Admin Email</label><input id="loginEmail" type="email" autocomplete="username" placeholder="Firebase में बनाया गया Admin email"></div><div class="field"><label>Password</label><input id="loginPass" type="password" autocomplete="current-password" placeholder="Firebase Admin password"></div><button class="btn" style="width:100%" onclick="login()">Secure Admin Login</button><p class="muted" style="margin:12px 0 0">Admin login Firebase Email/Password से चलता है।</p></section></div></div>
-<div id="memberView" class="hidden login"><div class="top" style="border-radius:16px;margin-bottom:12px"><div class="brand">APNA FUND</div><div class="sub">MEMBER PORTAL</div></div><div class="panel"><h3>नमस्ते, <span id="memberWelcome"></span></h3><div id="memberProfile"></div><div class="notice">लोन की मंजूरी या अस्वीकृति केवल Admin करेगा। सदस्य केवल अपनी प्रोफाइल देख सकते हैं।</div><button class="btn danger" onclick="memberLogout()">Logout</button></div></div>
+<div id="memberView" class="hidden login"><div class="top" style="border-radius:16px;margin-bottom:12px"><div class="brand">APNA FUND</div><div class="sub">MEMBER PORTAL</div></div><div class="panel"><h3>नमस्ते, <span id="memberWelcome"></span></h3><div id="memberProfile"></div><div class="grid" style="margin-top:12px"><div class="stat"><small>ग्रुप की कुल Verified बचत</small><strong id="memberGroupSavings">₹0</strong></div><div class="stat"><small>कुल लोन बकाया</small><strong id="memberGroupLoans">₹0</strong></div><div class="stat"><small>अनुमानित कुल ब्याज</small><strong id="memberGroupInterest">₹0</strong></div><div class="stat"><small>सक्रिय सदस्य</small><strong id="memberGroupCount">0</strong></div></div><div class="panel"><h3>समूह के स्वीकृत लोन</h3><div id="memberPublicLoans" class="empty">लोड हो रहा है...</div></div><div class="notice">सभी सदस्यों को ग्रुप का कुल हिसाब और स्वीकृत लोन की पारदर्शी जानकारी दिखाई जाती है। दूसरे सदस्यों के निजी दस्तावेज़ और प्रोफाइल विवरण गोपनीय रहेंगे। लोन की मंजूरी या अस्वीकृति केवल Admin करेगा।</div><button class="btn danger" onclick="memberLogout()">Logout</button></div></div>
 <div id="appView" class="hidden"><header class="top"><div class="topline"><div><div class="brand">APNA FUND</div><div class="sub">आपका समूह • आपकी बचत • पारदर्शी हिसाब</div></div><div class="pill">ADMIN PORTAL</div></div></header><main class="wrap"><div class="notice"><b>APNA FUND एकल-फाइल प्रारंभिक सिस्टम:</b> Member Registration, Admin approval और Member ID + Password login जोड़े गए हैं। सदस्य अभी केवल अपनी बेसिक प्रोफाइल देख सकते हैं। लोन की मंजूरी/अस्वीकृति केवल Admin करेगा। Member Login के लिए Member ID + Password उपयोग होगा। निजी लेजर, दस्तावेज Storage और स्वतंत्र security audit पूरा होने तक असली पैसे/दस्तावेज न डालें।</div>
 <nav class="nav" id="nav"><button class="active" data-tab="dashboard">Dashboard</button><button data-tab="members">Members</button><button data-tab="savings">Savings</button><button data-tab="loans">Loans</button><button data-tab="payments">Verification</button><button data-tab="reports">Reports</button><button data-tab="agreement">Agreement</button><button data-tab="settings">Settings</button></nav>
 <section id="dashboard" class="tab"><div class="grid"><div class="stat"><small>कुल सदस्य</small><strong id="sMembers">10</strong></div><div class="stat"><small>कुल बचत जमा</small><strong id="sSavings">₹0</strong></div><div class="stat"><small>लोन बकाया</small><strong id="sOutstanding">₹0</strong></div><div class="stat"><small>सत्यापन बाकी</small><strong id="sPending">0</strong></div></div><div class="panel"><div class="row"><h3>इस महीने की बचत स्थिति</h3><span class="tag" id="monthLabel"></span></div><div id="monthStatus" class="empty">अभी कोई भुगतान एंट्री नहीं है।</div></div><div class="panel"><h3>ऑटो बचत हिसाब</h3><div id="autoSavingsSummary" class="empty">सदस्य जोड़ने पर हिसाब अपने आप दिखेगा।</div></div><div class="panel"><h3>त्वरित काम</h3><div class="actions"><button class="btn" onclick="tab('savings')">+ बचत एंट्री</button><button class="btn secondary" onclick="tab('loans')">+ लोन दर्ज करें</button><button class="btn secondary" onclick="tab('payments')">भुगतान जाँचें</button></div></div></section>
@@ -122,6 +122,39 @@ const store = getFirestore(app);
 const groupRef = doc(store, "groupData", "main");
 let saveTimer = null;
 function memberEmail(id){return id.trim().toLowerCase()+"@apnafund.in";}
+function safeText(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function buildMemberSummary(payload){
+ const members=Array.isArray(payload.members)?payload.members:[];
+ const savings=Array.isArray(payload.savings)?payload.savings:[];
+ const loans=Array.isArray(payload.loans)?payload.loans:[];
+ const totalSavings=savings.filter(x=>x.status==="Verified").reduce((a,x)=>a+Number(x.amount||0),0);
+ const activeLoans=loans.filter(x=>x.status==="Approved"||x.status==="Paid");
+ const publicLoans=activeLoans.map(x=>{
+  const member=members.find(m=>m.id===x.member);
+  const principal=Math.max(0,Number(x.amount||0)-Number(x.principalPaid??x.paid??0));
+  const days=Math.max(0,Math.floor((new Date().setHours(0,0,0,0)-new Date((x.date||new Date().toISOString().slice(0,10))+"T00:00:00"))/86400000));
+  const rate=Number(x.rate||2);
+  const interest=Math.max(0,principal*rate/100*days/30-Number(x.interestPaid||0));
+  return {memberId:String(x.member||""),memberName:x.member==="EXTERNAL"?(x.externalName||"बाहरी व्यक्ति"):(member?.name||x.member||"सदस्य"),amount:Number(x.amount||0),principalOutstanding:principal,interestEstimate:interest,totalOutstanding:principal+interest,due:String(x.due||""),status:String(x.status||""),type:String(x.type||"")};
+ });
+ return {totalSavings,totalLoanOutstanding:publicLoans.reduce((a,x)=>a+x.totalOutstanding,0),totalInterestEstimate:publicLoans.reduce((a,x)=>a+x.interestEstimate,0),activeMembers:members.filter(m=>(m.status||"Active")==="Active").length,loanCount:publicLoans.length,updatedAt:new Date().toISOString(),loans:publicLoans};
+}
+async function publishMemberSummary(payload){
+ const summary=buildMemberSummary(payload);
+ await setDoc(doc(store,"groupSummary","main"),{totalSavings:summary.totalSavings,totalLoanOutstanding:summary.totalLoanOutstanding,totalInterestEstimate:summary.totalInterestEstimate,activeMembers:summary.activeMembers,loanCount:summary.loanCount,updatedAt:serverTimestamp()});
+ await setDoc(doc(store,"publicLoans","main"),{loans:summary.loans,updatedAt:serverTimestamp()});
+}
+async function loadMemberPublicView(){
+ const summaryBox=await getDoc(doc(store,"groupSummary","main"));
+ const loansBox=await getDoc(doc(store,"publicLoans","main"));
+ const summary=summaryBox.exists()?summaryBox.data():{};
+ document.getElementById("memberGroupSavings").textContent="₹"+Number(summary.totalSavings||0).toLocaleString("en-IN",{maximumFractionDigits:2});
+ document.getElementById("memberGroupLoans").textContent="₹"+Number(summary.totalLoanOutstanding||0).toLocaleString("en-IN",{maximumFractionDigits:2});
+ document.getElementById("memberGroupInterest").textContent="₹"+Number(summary.totalInterestEstimate||0).toLocaleString("en-IN",{maximumFractionDigits:2});
+ document.getElementById("memberGroupCount").textContent=String(summary.activeMembers||0);
+ const loans=loansBox.exists()&&Array.isArray(loansBox.data().loans)?loansBox.data().loans:[];
+ document.getElementById("memberPublicLoans").innerHTML=loans.length?'<div class="tablewrap"><table><tr><th>सदस्य</th><th>लोन राशि</th><th>मूलधन बकाया</th><th>अनुमानित ब्याज</th><th>कुल बकाया</th><th>Due</th><th>स्थिति</th></tr>'+loans.map(x=>'<tr><td>'+safeText(x.memberName)+'</td><td>₹'+Number(x.amount||0).toLocaleString("en-IN")+'</td><td>₹'+Number(x.principalOutstanding||0).toLocaleString("en-IN")+'</td><td>₹'+Number(x.interestEstimate||0).toLocaleString("en-IN")+'</td><td>₹'+Number(x.totalOutstanding||0).toLocaleString("en-IN")+'</td><td>'+safeText(x.due||"-")+'</td><td>'+safeText(x.status||"")+'</td></tr>').join("")+'</table></div>':'अभी कोई स्वीकृत लोन रिकॉर्ड नहीं है।';
+}
 window.toggleRegister=(show)=>{document.getElementById('registerBox').classList.toggle('hidden',!show);};
 window.registerMember=async()=>{
  const id=document.getElementById('regMemberId').value.trim().toUpperCase();
@@ -144,7 +177,7 @@ window.memberLogin=async()=>{
   if(!profile.exists()||profile.data().approved!==true){await signOut(auth);alert('आपका Registration अभी Admin द्वारा मंजूर नहीं हुआ है।');return;}
   const m=profile.data(); document.getElementById('loginView').classList.add('hidden'); document.getElementById('appView').classList.add('hidden');
   document.getElementById('memberView').classList.remove('hidden'); document.getElementById('memberWelcome').textContent=m.name+' ('+m.memberId+')';
-  document.getElementById('memberProfile').innerHTML='<p><b>Member ID:</b> '+m.memberId+'</p><p><b>नाम:</b> '+m.name+'</p><p><b>मोबाइल:</b> '+m.phone+'</p><p><b>स्थिति:</b> Active</p>'; 
+  document.getElementById('memberProfile').innerHTML='<p><b>Member ID:</b> '+m.memberId+'</p><p><b>नाम:</b> '+m.name+'</p><p><b>मोबाइल:</b> '+m.phone+'</p><p><b>स्थिति:</b> Active</p>'; await loadMemberPublicView(); 
  }catch(e){console.error(e);alert('Login नहीं हुआ: '+(e.code==='auth/invalid-credential'?'Member ID या Password गलत है।':e.message));}
 };
 window.apnaCreateLoanRequest=async(loan)=>{if(!auth.currentUser||auth.currentUser.uid!==ADMIN_UID)throw new Error("केवल Admin आवेदन भेज सकता है");await setDoc(doc(store,"loanRequests",String(loan.id)),{loanId:String(loan.id),borrowerMemberId:loan.member,externalName:String(loan.externalName||""),amount:Number(loan.amount),type:String(loan.type||""),rate:Number(loan.rate),date:String(loan.date),due:String(loan.due),status:"Pending Approval",createdAt:serverTimestamp()});};
@@ -174,7 +207,7 @@ window.apnaFirebaseLogin = async () => {
     } else {
       const raw = localStorage.getItem('apnaFundDemoV2');
       const payload = raw ? JSON.parse(raw) : {members:[],savings:[],loans:[],settings:{name:'APNA FUND',monthly:1000,dueDay:5,rate:2}};
-      await setDoc(groupRef, {payload, updatedAt:serverTimestamp()});
+      await setDoc(groupRef, {payload, updatedAt:serverTimestamp()}); await publishMemberSummary(payload);
     }
     document.getElementById('loginView').classList.add('hidden');
     document.getElementById('appView').classList.remove('hidden');
@@ -189,7 +222,7 @@ window.apnaCloudSave = (payload) => {
   if (!auth.currentUser || auth.currentUser.uid !== ADMIN_UID) return;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => {
-    try { await setDoc(groupRef, {payload, updatedAt:serverTimestamp()}); }
+    try { await setDoc(groupRef, {payload, updatedAt:serverTimestamp()}); await publishMemberSummary(payload); }
     catch(e) { console.error(e); alert('Cloud save असफल। इंटरनेट और Firestore Rules जाँचें।'); }
   }, 700);
 };
