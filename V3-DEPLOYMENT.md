@@ -4,6 +4,8 @@
 - Member login uses Member ID + password (Firebase Email/Password Auth). No SMS OTP is used.
 - Admin login remains Admin email + password.
 - Members no longer see loan voting controls.
+- Approved members can submit a Member Loan application from the Member Portal; they can view only their own application status.
+- Admin can refresh the loan-request inbox, then approve or reject each request. Member loan requests are tied to the authenticated member UID and Member ID in Firestore Rules.
 - Only the authenticated Admin may approve or reject a pending loan request.
 - Firestore rules allow only the Admin to change a pending request's status to Approved or Not Approved.
 - The app still checks the 70% lending limit before Admin approval.
@@ -20,8 +22,8 @@
 3. Merge this branch only after reviewing the changes.
 4. Publish the updated Firestore Rules from `firestore-v3.rules` in Firebase Console.
 5. Publish the updated `test-v3.html` through the chosen GitHub Pages workflow.
-6. Test Member ID + password login, pending registration, Admin approval/rejection, loan request creation, Admin loan approval/rejection, and member access restrictions.
+6. Test Member ID + password login, pending registration, Admin approval/rejection, member loan request creation, own-status visibility, Admin request inbox and approval/rejection, and cross-member access restrictions.
 7. Confirm Firebase remains on Spark; do not deploy or enable Cloud Functions.
 
 ## Not production-ready
-Private member ledgers, secure document Storage uploads, legally valid e-sign/DSC, scheduled reminders, robust server-side financial calculations and 70% cap enforcement, complete audit export, migration of legacy records, and independent security review remain outstanding. Do not enter real money records or identity documents until these controls are implemented and reviewed.
+Private member savings/repayment ledgers, secure document Storage uploads, legally valid e-sign/DSC, scheduled reminders, robust server-side financial calculations and 70% cap enforcement, complete audit export, migration of legacy records, and independent security review remain outstanding. Do not enter real money records or identity documents until these controls are implemented and reviewed.
