@@ -28,14 +28,25 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
     }
     match /loanRequests/{loanId} {
+      // Loan applications and borrower details are visible only to Admin.
       allow read: if isAdmin();
-      allow create: if isAdmin()
-        && request.resource.data.loanId == loanId
+      // Admin may enter a loan record; an approved member may submit only their own member-loan request.
+      allow create: if request.resource.data.loanId == loanId
         && request.resource.data.status == "Pending Approval"
         && request.resource.data.amount is number
         && request.resource.data.amount > 0
         && request.resource.data.rate in [2, 3]
-        && request.resource.data.borrowerMemberId is string;
+        && request.resource.data.borrowerMemberId is string
+        && (
+          isAdmin()
+          || (
+            isApprovedMember()
+            && request.resource.data.borrowerUid == request.auth.uid
+            && request.resource.data.borrowerMemberId == memberDoc().data.memberId
+            && request.resource.data.type == "Member Loan"
+            && request.resource.data.externalName == ""
+          )
+        );
       // Only the Admin may decide a pending loan; members cannot vote or edit requests.
       allow update: if isAdmin()
         && resource.data.status == "Pending Approval"
