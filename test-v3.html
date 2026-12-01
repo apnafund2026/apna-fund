@@ -252,8 +252,11 @@ window.apnaFirebaseLogin = async () => {
     } else {
       const raw = localStorage.getItem('apnaFundDemoV2');
       const payload = raw ? JSON.parse(raw) : {members:[],savings:[],loans:[],settings:{name:'APNA FUND',monthly:1000,dueDay:5,rate:2}};
-      await setDoc(groupRef, {payload, updatedAt:serverTimestamp()}); await publishMemberSummary(payload);
+      await setDoc(groupRef, {payload, updatedAt:serverTimestamp()});
     }
+    // Rebuild private member ledgers from the latest Admin cloud payload on every Admin login.
+    const latestPayload = snap.exists() && snap.data().payload ? snap.data().payload : JSON.parse(localStorage.getItem('apnaFundDemoV2') || '{"members":[],"savings":[],"loans":[]}');
+    await publishMemberSummary(latestPayload);
     document.getElementById('loginView').classList.add('hidden');
     document.getElementById('appView').classList.remove('hidden');
     if (typeof window.setAdminActive === 'function') window.setAdminActive(true);
