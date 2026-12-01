@@ -52,7 +52,7 @@ service cloud.firestore {
           && loan().data.status == "Pending Approval"
           && loan().data.borrowerMemberId != request.resource.data.memberId
           && voteId == request.resource.data.loanId + "_" + request.resource.data.memberId
-          && request.resource.data.keys().hasOnly(["loanId", "memberId", "choice", "createdAt"]);
+          && request.resource.data.keys().hasOnly(["loanId", "memberId", "choice", "updatedAt"]);
       }
       allow read: if isAdmin() || (isApprovedMember() &&
         resource.data.memberId == memberDoc().data.memberId);
