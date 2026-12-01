@@ -141,7 +141,7 @@ function buildMemberSummary(payload){
  });
  return {totalSavings,totalLoanOutstanding:publicLoans.reduce((a,x)=>a+x.totalOutstanding,0),totalInterestEstimate:publicLoans.reduce((a,x)=>a+x.interestEstimate,0),activeMembers:members.filter(m=>(m.status||"Active")==="Active").length,loanCount:publicLoans.length,updatedAt:new Date().toISOString(),loans:publicLoans};
 }
-async async function publishMemberSummary(payload){
+async function publishMemberSummary(payload){
  const summary=buildMemberSummary(payload);
  await setDoc(doc(store,"groupSummary","main"),{totalSavings:summary.totalSavings,totalLoanOutstanding:summary.totalLoanOutstanding,totalInterestEstimate:summary.totalInterestEstimate,activeMembers:summary.activeMembers,loanCount:summary.loanCount,updatedAt:serverTimestamp()});
  await setDoc(doc(store,"publicLoans","main"),{loans:summary.loans,updatedAt:serverTimestamp()});
