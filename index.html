@@ -55,7 +55,7 @@ function loanCalc(x,asOf=dateNow()){
  // Agreed group rule: up to 6 months = 2% monthly; over 6 months = 3% monthly.
  let plannedMonths=plannedDays/30;
  let rate=String(x.type||"").startsWith("External")?3:(plannedMonths>6?3:2);
- let regularInterest=principal*rate/100*elapsedDays/30;
+ // Pending Approval rows show the full agreed-term estimate; approved loans accrue interest by elapsed days.\n let regularInterest=principal*rate/100*(x.status==="Pending Approval"?plannedMonths:elapsedDays/30);
  let paidInterest=Number(x.interestPaid||0);
  let interest=Math.max(0,regularInterest-paidInterest);
  return {principal,regularInterest,lateInterest:0,interest,total:principal+interest,days:elapsedDays,lateDays:0,rate,plannedMonths};
