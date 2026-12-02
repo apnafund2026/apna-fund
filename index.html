@@ -49,15 +49,23 @@ function updateSaving(id,status){let x=db.savings.find(a=>a.id===id);if(x){x.sta
 function loanCalc(x,asOf=dateNow()){
  let principal=Math.max(0,Number(x.amount||0)-Number(x.principalPaid||0));
  if(x.principalPaid==null && Number(x.paid||0)>0) principal=Math.max(0,Number(x.amount||0)-Number(x.paid||0));
- let start=new Date((x.date||asOf)+'T00:00:00'),now=new Date(asOf+'T00:00:00'),due=new Date((x.due||asOf)+'T00:00:00');
- let elapsedDays=Math.max(0,Math.floor((now-start)/86400000));
- let plannedDays=Math.max(0,Math.floor((due-start)/86400000));
- // Agreed group rule: up to 6 months = 2% monthly; over 6 months = 3% monthly.
- let plannedMonths=plannedDays/30;
- let rate=String(x.type||"").startsWith("External")?3:(plannedMonths>6?3:2);
- // Pending Approval rows show the full agreed-term estimate; approved loans accrue interest by elapsed days.\n let regularInterest=principal*rate/100*(x.status==="Pending Approval"?plannedMonths:elapsedDays/30);
- let paidInterest=Number(x.interestPaid||0);
- let interest=Math.max(0,regularInterest-paidInterest);
+ const startParts=String(x.date||asOf).split("-").map(Number),dueParts=String(x.due||asOf).split("-").map(Number);
+ const start=new Date((x.date||asOf)+"T00:00:00"),now=new Date(asOf+"T00:00:00");
+ let plannedMonths=0;
+ if(startParts.length===3&&dueParts.length===3&&x.due&&x.date&&x.due>x.date){
+  let whole=(dueParts[0]-startParts[0])*12+(dueParts[1]-startParts[1]);
+  const addMonths=(d,n)=>{const y=d.getUTCFullYear(),m=d.getUTCMonth()+n,day=d.getUTCDate(),last=new Date(Date.UTC(y,m+1,0)).getUTCDate();return new Date(Date.UTC(y,m,Math.min(day,last)));};
+  const s=new Date(Date.UTC(startParts[0],startParts[1]-1,startParts[2])),e=new Date(Date.UTC(dueParts[0],dueParts[1]-1,dueParts[2]));
+  let anchor=addMonths(s,whole);if(anchor>e){whole--;anchor=addMonths(s,whole);}
+  const next=addMonths(s,whole+1);plannedMonths=whole+(e-anchor)/(next-anchor);
+ }
+ const elapsedDays=Math.max(0,Math.floor((now-start)/86400000));
+ const rate=String(x.type||"").startsWith("External")?3:(plannedMonths>6?3:2);
+ // Pending Approval shows the full agreed-term estimate; approved loans accrue by elapsed days.
+ const elapsedMonths=elapsedDays/30;
+ const regularInterest=principal*rate/100*(x.status==="Pending Approval"?plannedMonths:elapsedMonths);
+ const paidInterest=Number(x.interestPaid||0);
+ const interest=Math.max(0,regularInterest-paidInterest);
  return {principal,regularInterest,lateInterest:0,interest,total:principal+interest,days:elapsedDays,lateDays:0,rate,plannedMonths};
 }
 function addRepayment(id){let x=db.loans.find(a=>a.id===id);if(!x)return;let c=loanCalc(x),n=Number(prompt('प्राप्त भुगतान राशि (₹):\nअनुमानित ब्याज: '+money(c.interest)+'\nमूलधन बकाया: '+money(c.principal)+'\nकुल अनुमानित बकाया: '+money(c.total)));if(!n||n<=0)return;if(!Array.isArray(x.repayments))x.repayments=[];let interestPart=Math.min(n,c.interest),principalPart=Math.min(c.principal,Math.max(0,n-interestPart));x.interestPaid=Number(x.interestPaid||0)+interestPart;x.principalPaid=Number(x.principalPaid||x.paid||0)+principalPart;x.paid=Number(x.principalPaid);x.repayments.push({date:dateNow(),amount:n,interest:interestPart,principal:principalPart});let left=loanCalc(x);if(left.principal<=0.005&&left.interest<=0.005)x.status='Paid';save();toast('भुगतान दर्ज: ब्याज '+money(interestPart)+', मूलधन '+money(principalPart));}
