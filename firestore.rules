@@ -1,45 +1,57 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    function signedIn() {
-      return request.auth != null;
-    }
-
+    function signedIn() { return request.auth != null; }
     function isAdmin() {
-      return signedIn() &&
-        request.auth.uid == "s6K2AHjAqvdGRKhQ3ryrz2GPyAC3";
+      return signedIn() && request.auth.uid == "s6K2AHjAqvdGRKhQ3ryrz2GPyAC3";
     }
-
     function isApprovedMember() {
-      return signedIn() &&
-        exists(/databases/$(database)/documents/members/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/members/$(request.auth.uid)).data.approved == true;
+      return signedIn()
+        && exists(/databases/$(database)/documents/members/$(request.auth.uid))
+        && get(/databases/$(database)/documents/members/$(request.auth.uid)).data.approved == true
+        && get(/databases/$(database)/documents/members/$(request.auth.uid)).data.role == "member";
     }
-
     match /groupData/{docId} {
       allow read, write: if isAdmin() && docId == "main";
     }
-
     match /members/{uid} {
-      allow read: if isAdmin() ||
-        (signedIn() && request.auth.uid == uid &&
-        resource.data.approved == true);
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid && resource.data.approved == true);
       allow create, update, delete: if isAdmin();
     }
-
     match /groupSummary/{docId} {
-      allow read: if isAdmin() ||
-        (isApprovedMember() && docId == "main");
+      allow read: if isAdmin() || (isApprovedMember() && docId == "main");
       allow write: if isAdmin();
     }
-
     match /publicLoans/{docId} {
-      allow read: if isAdmin() ||
-        (isApprovedMember() && docId == "main");
+      allow read: if isAdmin() || (isApprovedMember() && docId == "main");
       allow write: if isAdmin();
     }
-
+    match /loanRequests/{loanId} {
+      allow read: if isAdmin() || isApprovedMember();
+      allow create: if isAdmin() || (
+        isApprovedMember()
+        && request.resource.data.borrowerUid == request.auth.uid
+        && request.resource.data.status == "Pending Approval"
+        && request.resource.data.borrowerMemberId == get(/databases/$(database)/documents/members/$(request.auth.uid)).data.memberId
+      );
+      allow update, delete: if isAdmin();
+      match /votes/{uid} {
+        allow read: if isAdmin() || isApprovedMember();
+        allow create: if isApprovedMember()
+          && request.auth.uid == uid
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.choice in ["Approve", "Reject"]
+          && get(/databases/$(database)/documents/loanRequests/$(loanId)).data.status == "Pending Approval"
+          && get(/databases/$(database)/documents/loanRequests/$(loanId)).data.borrowerUid != request.auth.uid
+          && get(/databases/$(database)/documents/loanRequests/$(loanId)).data.borrowerMemberId != get(/databases/$(database)/documents/members/$(request.auth.uid)).data.memberId
+          && !exists(/databases/$(database)/documents/loanRequests/$(loanId)/votes/$(uid));
+        allow update, delete: if false;
+      }
+    }
+    match /memberLoanStatus/{uid}/requests/{loanId} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow write: if isAdmin();
+    }
     match /{document=**} {
       allow read, write: if false;
     }
