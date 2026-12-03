@@ -45,7 +45,18 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/loanRequests/$(loanId)).data.borrowerUid != request.auth.uid
           && get(/databases/$(database)/documents/loanRequests/$(loanId)).data.borrowerMemberId != get(/databases/$(database)/documents/members/$(request.auth.uid)).data.memberId
           && !exists(/databases/$(database)/documents/loanRequests/$(loanId)/votes/$(uid));
-        allow update, delete: if false;
+        allow update: if isApprovedMember()
+          && request.auth.uid == uid
+          && resource.data.uid == request.auth.uid
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.memberId == resource.data.memberId
+          && request.resource.data.choice in ["Approve", "Reject"]
+          && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(["choice", "updatedAt"])
+          && get(/databases/$(database)/documents/loanRequests/$(loanId)).data.status == "Pending Approval"
+          && get(/databases/$(database)/documents/loanRequests/$(loanId)).data.borrowerUid != request.auth.uid
+          && get(/databases/$(database)/documents/loanRequests/$(loanId)).data.borrowerMemberId != get(/databases/$(database)/documents/members/$(request.auth.uid)).data.memberId;
+        allow delete: if false;
       }
     }
     match /memberLoanStatus/{uid}/requests/{loanId} {
