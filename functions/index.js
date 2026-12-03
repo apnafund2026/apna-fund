@@ -25,6 +25,7 @@ exports.finalizeLoan = onCall({ region: "asia-south1" }, async (request) => {
     const loanSnap = await tx.get(loanRef);
     const groupSnap = await tx.get(groupRef);
     const profilesSnap = await tx.get(db.collection("members"));
+    const loanRequestsSnap = await tx.get(db.collection("loanRequests"));
 
     if (!loanSnap.exists) throw new HttpsError("not-found", "लोन आवेदन नहीं मिला।");
     if (!groupSnap.exists || !groupSnap.data()?.payload) {
@@ -88,9 +89,19 @@ exports.finalizeLoan = onCall({ region: "asia-south1" }, async (request) => {
         .filter(x => ["Approved", "Paid"].includes(x.status))
         .reduce((sum, x) => sum + Math.max(0,
           Number(x.amount || 0) - Number(x.principalPaid ?? x.paid ?? 0)), 0);
-      const pending = loans
-        .filter(x => x.status === "Pending Approval" && String(x.id) !== loanId)
-        .reduce((sum, x) => sum + Number(x.amount || 0), 0);
+      // Count pending requests from Firestore and legacy payload once per loan ID.
+      const pendingById = new Map();
+      for (const item of loans.filter(x => x.status === "Pending Approval")) {
+        const id = String(item.id ?? item.loanId ?? "");
+        if (id && id !== loanId) pendingById.set(id, Number(item.amount || 0));
+      }
+      for (const snap of loanRequestsSnap.docs) {
+        const item = snap.data();
+        if (snap.id !== loanId && item.status === "Pending Approval") {
+          pendingById.set(snap.id, Number(item.amount || 0));
+        }
+      }
+      const pending = [...pendingById.values()].reduce((sum, amount) => sum + amount, 0);
 
       if (Number(loan.amount || 0) + outstanding + pending > cap) {
         throw new HttpsError("failed-precondition", "70% फंड सीमा पार हो रही है।");
