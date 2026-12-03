@@ -82,7 +82,14 @@ service cloud.firestore {
 
     match /memberLoanStatus/{uid}/requests/{loanId} {
       allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
-      allow write: if isAdmin();
+      allow create: if isAdmin() || (
+        signedIn()
+        && request.auth.uid == uid
+        && isApprovedMember()
+        && request.resource.data.status == "Pending Approval"
+        && request.resource.data.loanId == loanId
+      );
+      allow update, delete: if isAdmin();
     }
 
     match /{document=**} {
