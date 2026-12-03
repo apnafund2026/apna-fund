@@ -1,0 +1,33 @@
+name: APNA FUND validation
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [safe-member-voting]
+
+jobs:
+  syntax-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check Cloud Function JavaScript syntax
+        run: node --check functions/index.js
+      - name: Check browser module JavaScript syntax
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path("index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r'<script type="module">([\\s\\S]*?)</script>', html)
+          if not scripts:
+              raise SystemExit("No module script found in index.html")
+          Path("/tmp/apna-fund-module.mjs").write_text("\\n".join(scripts), encoding="utf-8")
+          PY
+          node --check /tmp/apna-fund-module.mjs
