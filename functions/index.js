@@ -22,11 +22,9 @@ exports.finalizeLoan = onCall({ region: "asia-south1" }, async (request) => {
   const groupRef = db.doc("groupData/main");
 
   return db.runTransaction(async (tx) => {
-    const [loanSnap, groupSnap, profilesSnap] = await Promise.all([
-      tx.get(loanRef),
-      tx.get(groupRef),
-      tx.get(db.collection("members"))
-    ]);
+    const loanSnap = await tx.get(loanRef);
+    const groupSnap = await tx.get(groupRef);
+    const profilesSnap = await tx.get(db.collection("members"));
 
     if (!loanSnap.exists) throw new HttpsError("not-found", "लोन आवेदन नहीं मिला।");
     if (!groupSnap.exists || !groupSnap.data()?.payload) {
@@ -99,23 +97,25 @@ exports.finalizeLoan = onCall({ region: "asia-south1" }, async (request) => {
       }
     }
 
+    let borrowerStatusRef = null;
+    let borrowerStatusSnap = null;
+    if (loan.borrowerUid) {
+      borrowerStatusRef = db.doc(
+        "memberLoanStatus/" + loan.borrowerUid + "/requests/" + loanId
+      );
+      borrowerStatusSnap = await tx.get(borrowerStatusRef);
+    }
+
     tx.update(loanRef, {
       status: decision,
       finalizedAt: FieldValue.serverTimestamp(),
       finalizedBy: request.auth.uid
     });
-
-    if (loan.borrowerUid) {
-      const borrowerStatusRef = db.doc(
-        "memberLoanStatus/" + loan.borrowerUid + "/requests/" + loanId
-      );
-      const borrowerStatusSnap = await tx.get(borrowerStatusRef);
-      if (borrowerStatusSnap.exists) {
-        tx.update(borrowerStatusRef, {
-          status: decision,
-          finalizedAt: FieldValue.serverTimestamp()
-        });
-      }
+    if (borrowerStatusSnap?.exists) {
+      tx.update(borrowerStatusRef, {
+        status: decision,
+        finalizedAt: FieldValue.serverTimestamp()
+      });
     }
 
     return { ok: true, status: decision };
