@@ -26,7 +26,7 @@ function load(){try{let raw=localStorage.getItem(KEY)||localStorage.getItem('apn
 function save(){localStorage.setItem(KEY,JSON.stringify(db));render();if(window.apnaCloudSave)window.apnaCloudSave(db)}
 function toast(t){let e=document.getElementById('toast');e.textContent=t;e.style.display='block';setTimeout(()=>e.style.display='none',2600)}
 function setup(){alert('Admin account Firebase Console > Authentication में बनाया जाएगा।');}
-function login(){if(window.apnaFirebaseLogin)window.apnaFirebaseLogin();else alert('Firebase module लोड नहीं हुआ। ऐप HTTPS hosting पर खोलें।')}
+function login(){if(window.apnaFirebaseLogin)window.apnaFirebaseLogin();else alert('Firebase Module लोड नहीं हुआ। '+(window.apnaFirebaseModuleError||'ब्राउज़र ने Module की असली Error उपलब्ध नहीं कराई।')+' कृपया इंटरनेट/Chrome अपडेट जाँचें।')}
 function logout(){if(window.apnaFirebaseLogout)window.apnaFirebaseLogout();else location.reload()}
 function tab(id){document.querySelectorAll('.tab').forEach(x=>x.classList.add('hidden'));document.getElementById(id).classList.remove('hidden');document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===id));render()}
 document.getElementById('nav').addEventListener('click',e=>{let b=e.target.closest('button[data-tab]');if(b)tab(b.dataset.tab)});
@@ -110,6 +110,19 @@ load();if(!db.members.length){db.members=Array.from({length:10},(_,i)=>({id:'AF'
 </div>
 <script>function showLoginMode(mode){document.getElementById("memberLoginBox").classList.toggle("hidden",mode!=="member");document.getElementById("adminLoginBox").classList.toggle("hidden",mode!=="admin");document.getElementById("loginTitle").textContent=mode==="member"?"Member Login":"Admin Login";}
 window.apnaLoanRateForDates=(start,due)=>{const p=String(start||"").split("-").map(Number),q=String(due||"").split("-").map(Number);if(p.length!==3||q.length!==3||!p.every(Number.isFinite)||!q.every(Number.isFinite))return 2;let y=p[0],m=p[1]-1+6,d=p[2];y+=Math.floor(m/12);m=((m%12)+12)%12;const last=new Date(Date.UTC(y,m+1,0)).getUTCDate();const anniversary=[String(y).padStart(4,"0"),String(m+1).padStart(2,"0"),String(Math.min(d,last)).padStart(2,"0")].join("-");return String(due)>anniversary?3:2;};window.apnaLoanMonthsForDates=(start,due)=>{if(!start||!due||due<=start)return 0;const a=start.split("-").map(Number),b=due.split("-").map(Number);const s=new Date(Date.UTC(a[0],a[1]-1,a[2])),e=new Date(Date.UTC(b[0],b[1]-1,b[2]));let months=(b[0]-a[0])*12+(b[1]-a[1]);const addMonths=(d,n)=>{const y=d.getUTCFullYear(),m=d.getUTCMonth()+n,day=d.getUTCDate(),last=new Date(Date.UTC(y,m+1,0)).getUTCDate();return new Date(Date.UTC(y,m,Math.min(day,last)));};let anchor=addMonths(s,months);if(anchor>e){months--;anchor=addMonths(s,months);}const next=addMonths(s,months+1);return months+(e-anchor)/(next-anchor);};function updateLoanTypeFields(){const type=document.getElementById("loanType"),ext=type.value.startsWith("External"),amount=Number(document.getElementById("loanAmount").value||0),start=document.getElementById("loanDate").value,due=document.getElementById("loanDue").value;document.getElementById("loanMemberField").classList.toggle("hidden",ext);document.getElementById("externalBorrowerField").classList.toggle("hidden",!ext);document.getElementById("externalBorrowerPhoneField").classList.toggle("hidden",!ext);const rate=ext?3:(start&&due?window.apnaLoanRateForDates(start,due):2);document.getElementById("loanRate").value=String(rate);const months=window.apnaLoanMonthsForDates(start,due),valid=amount>0&&start&&due&&due>start,interest=valid?amount*rate/100*months:0,total=amount+interest,fmt=n=>"₹"+Number(n||0).toLocaleString("en-IN",{maximumFractionDigits:2});const box=document.getElementById("loanCalcPreview");if(box)box.innerHTML="<strong>लोन का अनुमानित हिसाब</strong><br>"+(valid?"तय अवधि: "+months.toFixed(2)+" महीने | ब्याज दर: "+rate+"% प्रतिमाह":"लोन राशि और सही तारीखें भरें") +"<br>कुल ब्याज: "+fmt(interest)+"<br>कुल भुगतान: "+fmt(total)+"<br>बकाया मूलधन: "+fmt(amount)+" <small>(भुगतान दर्ज होने पर बदलेगा)</small><br><small>यह तय अवधि का साधारण ब्याज अनुमान है; कोई वास्तविक भुगतान/लोन सेव नहीं हुआ है।</small>";}["change","input"].forEach(ev=>{["loanDue","loanDate","loanAmount"].forEach(id=>document.getElementById(id).addEventListener(ev,updateLoanTypeFields));});document.getElementById("loanType").addEventListener("change",updateLoanTypeFields);</script>
+<script>
+window.apnaFirebaseModuleError = "";
+window.addEventListener("error", function(e) {
+  const target = e.target;
+  if ((target && target.tagName === "SCRIPT") || (e.filename && e.filename.includes("gstatic"))) {
+    window.apnaFirebaseModuleError = (e.message || "Firebase SDK/module import failed") + (e.filename ? " | " + e.filename : "");
+  }
+});
+window.addEventListener("unhandledrejection", function(e) {
+  const reason = e.reason;
+  window.apnaFirebaseModuleError = "Firebase promise error: " + (reason && reason.message ? reason.message : String(reason));
+});
+</script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
