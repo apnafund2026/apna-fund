@@ -17,6 +17,41 @@ service cloud.firestore {
         get(/databases/$(database)/documents/members/$(request.auth.uid)).data.approved == true;
     }
 
+    // Loan requests are visible to approved members for group-wide voting.
+    match /loanRequests/{loanId} {
+      allow read: if isAdmin() || isApprovedMember();
+      allow create: if isAdmin()
+        && request.resource.data.status == "Pending Approval"
+        && request.resource.data.loanId == loanId
+        && request.resource.data.borrowerMemberId is string
+        && request.resource.data.amount is number;
+      allow update, delete: if isAdmin();
+    }
+
+    // Each approved member can cast one vote per loan; admins can audit all votes.
+    match /loanVotes/{voteId} {
+      function validMemberVote() {
+        return isApprovedMember()
+          && request.resource.data.memberId ==
+             get(/databases/$(database)/documents/members/$(request.auth.uid)).data.memberId
+          && request.resource.data.choice in ["Approve", "Not approve"]
+          && exists(/databases/$(database)/documents/loanRequests/$(request.resource.data.loanId))
+          && get(/databases/$(database)/documents/loanRequests/$(request.resource.data.loanId)).data.status == "Pending Approval"
+          && get(/databases/$(database)/documents/loanRequests/$(request.resource.data.loanId)).data.borrowerMemberId != request.resource.data.memberId
+          && voteId == request.resource.data.loanId + "_" + request.resource.data.memberId;
+      }
+      allow read: if isAdmin() || (
+        isApprovedMember() &&
+        (
+          !exists(/databases/$(database)/documents/loanVotes/$(voteId)) ||
+          resource.data.memberId ==
+            get(/databases/$(database)/documents/members/$(request.auth.uid)).data.memberId
+        )
+      );
+      allow create: if validMemberVote();
+      allow update, delete: if false;
+    }
+
     match /groupData/{docId} {
       allow read, write: if isAdmin() && docId == "main";
     }
