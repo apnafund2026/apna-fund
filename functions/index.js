@@ -4,7 +4,7 @@ const { getFirestore, FieldValue } = require("firebase-admin/firestore");
 
 initializeApp();
 const db = getFirestore();
-const ADMIN_UID = process.env.ADMIN_UID;
+const ADMIN_UID = "s6K2AHjAqvdGRKhQ3ryrz2GPyAC3";
 
 exports.finalizeLoan = onCall({ region: "asia-south1" }, async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "Login जरूरी है।");
