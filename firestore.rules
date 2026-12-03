@@ -54,7 +54,8 @@ service cloud.firestore {
 
       match /votes/{uid} {
         allow read: if isAdmin() || isApprovedMember();
-        allow create: if isApprovedMember()
+        allow create: if isAdmin() || (
+          isApprovedMember()
           && request.auth.uid == uid
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.memberId ==
@@ -64,19 +65,11 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/loanRequests/$(loanId)).data.borrowerUid != request.auth.uid
           && get(/databases/$(database)/documents/loanRequests/$(loanId)).data.borrowerMemberId !=
             get(/databases/$(database)/documents/members/$(request.auth.uid)).data.memberId
-          && !exists(/databases/$(database)/documents/loanRequests/$(loanId)/votes/$(uid));
-        allow update: if isApprovedMember()
-          && request.auth.uid == uid
-          && resource.data.uid == request.auth.uid
-          && request.resource.data.uid == resource.data.uid
-          && request.resource.data.memberId == resource.data.memberId
-          && request.resource.data.choice in ["Approve", "Reject"]
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["choice", "updatedAt"])
-          && get(/databases/$(database)/documents/loanRequests/$(loanId)).data.status == "Pending Approval"
-          && get(/databases/$(database)/documents/loanRequests/$(loanId)).data.borrowerUid != request.auth.uid
-          && get(/databases/$(database)/documents/loanRequests/$(loanId)).data.borrowerMemberId !=
-            get(/databases/$(database)/documents/members/$(request.auth.uid)).data.memberId;
-        allow delete: if false;
+          && !exists(/databases/$(database)/documents/loanRequests/$(loanId)/votes/$(uid))
+        );
+        // Members can never change an existing vote. Admin may override it.
+        allow update: if isAdmin();
+        allow delete: if isAdmin();
       }
     }
 
