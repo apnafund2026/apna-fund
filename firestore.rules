@@ -19,6 +19,17 @@ service cloud.firestore {
       allow read: if isAdmin() || (signedIn() && request.auth.uid == uid && resource.data.approved == true);
       allow create, update, delete: if isAdmin();
     }
+    match /registrationRequests/{memberId} {
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.memberId == memberId
+        && request.resource.data.status == "Pending";
+      allow read, update, delete: if isAdmin();
+    }
+    match /memberAccounts/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow write: if isAdmin();
+    }
     match /groupSummary/{docId} {
       allow read: if isAdmin() || (isApprovedMember() && docId == "main");
       allow write: if isAdmin();
@@ -38,7 +49,8 @@ service cloud.firestore {
           get(/databases/$(database)/documents/members/$(request.auth.uid)).data.memberId
       );
       // Status/final decision is changed only by the trusted Cloud Function.
-      allow update, delete: if false;
+      allow update: if false;
+      allow delete: if isAdmin() && resource.data.status == "Pending Approval";
 
       match /votes/{uid} {
         allow read: if isAdmin() || isApprovedMember();
