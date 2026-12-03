@@ -25,9 +25,9 @@ jobs:
           from pathlib import Path
           import re
           html = Path("index.html").read_text(encoding="utf-8")
-          scripts = re.findall(r'<script type="module">([\\s\\S]*?)</script>', html)
+          scripts = re.findall(r'<script type="module">([\s\S]*?)</script>', html)
           if not scripts:
               raise SystemExit("No module script found in index.html")
-          Path("/tmp/apna-fund-module.mjs").write_text("\\n".join(scripts), encoding="utf-8")
+          Path("/tmp/apna-fund-module.mjs").write_text("\n".join(scripts), encoding="utf-8")
           PY
           node --check /tmp/apna-fund-module.mjs
