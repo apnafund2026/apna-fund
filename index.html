@@ -123,11 +123,11 @@ window.addEventListener("unhandledrejection", function(e) {
   window.apnaFirebaseModuleError = "Firebase promise error: " + (reason && reason.message ? reason.message : String(reason));
 });
 </script>
-<script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
-import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, serverTimestamp, collection, getDocs, updateDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
-import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-functions.js";
+<script type="module">\ntry {\n
+const { initializeApp } = await import("https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js");
+const { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged } = await import("https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js");
+const { getFirestore, doc, getDoc, setDoc, serverTimestamp, collection, getDocs, updateDoc, deleteDoc } = await import("https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js");
+const { getFunctions, httpsCallable } = await import("https://www.gstatic.com/firebasejs/13.4.0/firebase-functions.js");
 
 // Firebase settings are embedded so this app is kept in one HTML file.
 const firebaseConfig = {
@@ -306,7 +306,7 @@ window.apnaCloudSave = (payload) => {
   }, 700);
 };
 onAuthStateChanged(auth, user => { if (!user) return; });
-</script>
+\n} catch (error) {\n  console.error("APNA FUND Firebase module initialization failed:", error);\n  window.apnaFirebaseModuleError = (error && (error.stack || error.message)) ? (error.stack || error.message) : String(error);\n  window.apnaFirebaseLogin = async () => alert("Firebase Module Error: " + window.apnaFirebaseModuleError);\n}\n</script>
 
 <script>
 (() => {
