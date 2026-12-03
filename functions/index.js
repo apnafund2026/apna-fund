@@ -1,0 +1,123 @@
+const { onCall, HttpsError } = require("firebase-functions/v2/https");
+const { initializeApp } = require("firebase-admin/app");
+const { getFirestore, FieldValue } = require("firebase-admin/firestore");
+
+initializeApp();
+const db = getFirestore();
+const ADMIN_UID = process.env.ADMIN_UID;
+
+exports.finalizeLoan = onCall({ region: "asia-south1" }, async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Login जरूरी है।");
+  if (!ADMIN_UID || request.auth.uid !== ADMIN_UID) {
+    throw new HttpsError("permission-denied", "केवल अधिकृत Admin अंतिम निर्णय दे सकता है।");
+  }
+
+  const loanId = String(request.data?.loanId || "").trim();
+  const decision = String(request.data?.decision || "");
+  if (!loanId || !["Approved", "Not Approved"].includes(decision)) {
+    throw new HttpsError("invalid-argument", "लोन ID या निर्णय गलत है।");
+  }
+
+  const loanRef = db.doc("loanRequests/" + loanId);
+  const groupRef = db.doc("groupData/main");
+
+  return db.runTransaction(async (tx) => {
+    const [loanSnap, groupSnap, profilesSnap] = await Promise.all([
+      tx.get(loanRef),
+      tx.get(groupRef),
+      tx.get(db.collection("members"))
+    ]);
+
+    if (!loanSnap.exists) throw new HttpsError("not-found", "लोन आवेदन नहीं मिला।");
+    if (!groupSnap.exists || !groupSnap.data()?.payload) {
+      throw new HttpsError("failed-precondition", "समूह का Cloud हिसाब उपलब्ध नहीं है।");
+    }
+
+    const loan = loanSnap.data();
+    if (loan.status !== "Pending Approval") {
+      throw new HttpsError("failed-precondition", "यह आवेदन पहले ही तय हो चुका है।");
+    }
+
+    const activeMembers = (groupSnap.data().payload.members || [])
+      .filter(m => (m.status || "Active") === "Active");
+    const eligible = activeMembers.filter(m =>
+      m.id !== loan.borrowerMemberId && m.id !== "EXTERNAL"
+    );
+
+    if (!eligible.length) {
+      throw new HttpsError("failed-precondition", "वोट देने योग्य सक्रिय सदस्य नहीं मिले।");
+    }
+
+    const profileByMemberId = new Map();
+    for (const profileDoc of profilesSnap.docs) {
+      const profile = profileDoc.data();
+      if (profile.approved === true && profile.role === "member" && profile.memberId) {
+        if (profileByMemberId.has(profile.memberId)) {
+          throw new HttpsError("failed-precondition", "एक Member ID से एक से अधिक Login जुड़े हैं: " + profile.memberId);
+        }
+        profileByMemberId.set(profile.memberId, profileDoc.id);
+      }
+    }
+
+    const missingProfiles = eligible.filter(m => !profileByMemberId.has(m.id));
+    if (missingProfiles.length) {
+      throw new HttpsError("failed-precondition",
+        "इन सक्रिय सदस्यों का Member Login/Admin approval पूरा नहीं है: " +
+        missingProfiles.map(m => m.id).join(", "));
+    }
+
+    const voteRefs = eligible.map(m =>
+      db.doc("loanRequests/" + loanId + "/votes/" + profileByMemberId.get(m.id))
+    );
+    const voteSnaps = await Promise.all(voteRefs.map(ref => tx.get(ref)));
+    const choices = voteSnaps.map(s => s.exists ? s.data().choice : "");
+
+    if (choices.includes("Reject") && decision === "Approved") {
+      throw new HttpsError("failed-precondition", "कम-से-कम एक सदस्य ने Reject किया है; लोन मंजूर नहीं हो सकता।");
+    }
+    if (decision === "Approved" && choices.some(choice => choice !== "Approve")) {
+      throw new HttpsError("failed-precondition", "उधार लेने वाले को छोड़कर सभी सक्रिय सदस्यों की Approve जरूरी है।");
+    }
+
+    if (decision === "Approved") {
+      const payload = groupSnap.data().payload;
+      const verifiedSavings = (payload.savings || [])
+        .filter(x => x.status === "Verified")
+        .reduce((sum, x) => sum + Number(x.amount || 0), 0);
+      const cap = verifiedSavings * 0.70;
+      const loans = payload.loans || [];
+      const outstanding = loans
+        .filter(x => ["Approved", "Paid"].includes(x.status))
+        .reduce((sum, x) => sum + Math.max(0,
+          Number(x.amount || 0) - Number(x.principalPaid ?? x.paid ?? 0)), 0);
+      const pending = loans
+        .filter(x => x.status === "Pending Approval" && String(x.id) !== loanId)
+        .reduce((sum, x) => sum + Number(x.amount || 0), 0);
+
+      if (Number(loan.amount || 0) + outstanding + pending > cap) {
+        throw new HttpsError("failed-precondition", "70% फंड सीमा पार हो रही है।");
+      }
+    }
+
+    tx.update(loanRef, {
+      status: decision,
+      finalizedAt: FieldValue.serverTimestamp(),
+      finalizedBy: request.auth.uid
+    });
+
+    if (loan.borrowerUid) {
+      const borrowerStatusRef = db.doc(
+        "memberLoanStatus/" + loan.borrowerUid + "/requests/" + loanId
+      );
+      const borrowerStatusSnap = await tx.get(borrowerStatusRef);
+      if (borrowerStatusSnap.exists) {
+        tx.update(borrowerStatusRef, {
+          status: decision,
+          finalizedAt: FieldValue.serverTimestamp()
+        });
+      }
+    }
+
+    return { ok: true, status: decision };
+  });
+});
