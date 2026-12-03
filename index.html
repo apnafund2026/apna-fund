@@ -123,7 +123,9 @@ window.addEventListener("unhandledrejection", function(e) {
   window.apnaFirebaseModuleError = "Firebase promise error: " + (reason && reason.message ? reason.message : String(reason));
 });
 </script>
-<script type="module">\ntry {\n
+<script type="module">
+try {
+
 const { initializeApp } = await import("https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js");
 const { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged } = await import("https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js");
 const { getFirestore, doc, getDoc, setDoc, serverTimestamp, collection, getDocs, updateDoc, deleteDoc } = await import("https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js");
@@ -306,7 +308,13 @@ window.apnaCloudSave = (payload) => {
   }, 700);
 };
 onAuthStateChanged(auth, user => { if (!user) return; });
-\n} catch (error) {\n  console.error("APNA FUND Firebase module initialization failed:", error);\n  window.apnaFirebaseModuleError = (error && (error.stack || error.message)) ? (error.stack || error.message) : String(error);\n  window.apnaFirebaseLogin = async () => alert("Firebase Module Error: " + window.apnaFirebaseModuleError);\n}\n</script>
+
+} catch (error) {
+  console.error("APNA FUND Firebase module initialization failed:", error);
+  window.apnaFirebaseModuleError = (error && (error.stack || error.message)) ? (error.stack || error.message) : String(error);
+  window.apnaFirebaseLogin = async () => alert("Firebase Module Error: " + window.apnaFirebaseModuleError);
+}
+</script>
 
 <script>
 (() => {
