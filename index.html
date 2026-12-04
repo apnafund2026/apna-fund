@@ -258,7 +258,9 @@ window.apnaFinalizeLoanRequest=async(loanId,status)=>{
  const req=snap.data();
  await updateDoc(ref,{status,finalizedAt:serverTimestamp(),finalizedBy:auth.currentUser.uid});
  if(req.borrowerUid){
-  await updateDoc(doc(store,"memberLoanStatus",req.borrowerUid,"requests",String(loanId)),{status,finalizedAt:serverTimestamp()});
+  const memberStatusRef=doc(store,"memberLoanStatus",req.borrowerUid,"requests",String(loanId));
+  const memberStatusSnap=await getDoc(memberStatusRef);
+  if(memberStatusSnap.exists())await updateDoc(memberStatusRef,{status,finalizedAt:serverTimestamp()});
  }
  return {ok:true,status};
 };window.loadMyLoanRequests=async()=>{const box=document.getElementById("myLoanRequests");if(!box||!auth.currentUser)return;try{const snap=await getDocs(collection(store,"memberLoanStatus",auth.currentUser.uid,"requests"));const rows=snap.docs.map(d=>d.data()).sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")));box.innerHTML=rows.length?'<div class="tablewrap"><table><tr><th>रकम</th><th>तारीख</th><th>अंतिम तारीख</th><th>स्थिति</th></tr>'+rows.map(x=>'<tr><td>₹'+Number(x.amount||0).toLocaleString("en-IN")+'</td><td>'+safeText(x.date||"—")+'</td><td>'+safeText(x.due||"—")+'</td><td>'+safeText(x.status||"Pending Approval")+'</td></tr>').join("")+'</table></div>':'अभी कोई आवेदन नहीं।';}catch(e){box.textContent="आवेदन लोड नहीं हुए: "+e.message;}};
