@@ -247,7 +247,8 @@ window.memberLogin=async()=>{
   document.getElementById('memberView').classList.remove('hidden'); document.getElementById('memberWelcome').textContent=m.name+' ('+m.memberId+')';
   document.getElementById('memberProfile').innerHTML='<p><b>Member ID:</b> '+m.memberId+'</p><p><b>नाम:</b> '+m.name+'</p><p><b>मोबाइल:</b> '+m.phone+'</p><p><b>स्थिति:</b> Active</p>'; await loadMemberPublicView();
     await loadMyAccount();
-    await loadMyLoanRequests(); await loadMemberLoanVotes(); 
+    await loadMyLoanRequests(); await loadMemberLoanVotes();
+  apnaResetIdleTimer(); 
  }catch(e){console.error(e);alert('Login नहीं हुआ: '+(e.code==='auth/invalid-credential'?'Member ID या Password गलत है।':e.message));}
 };
 window.apnaCreateLoanRequest=async(loan)=>{if(!auth.currentUser)throw new Error("Login जरूरी है");const admin=auth.currentUser.uid===ADMIN_UID;const profile=admin?null:await getDoc(doc(store,"members",auth.currentUser.uid));if(!admin&&(!profile.exists()||profile.data().approved!==true||profile.data().role!=="member"))throw new Error("मंजूर सदस्य Login जरूरी है");if(!admin&&(loan.member!==profile.data().memberId||String(loan.type).startsWith("External")))throw new Error("आप केवल अपने Member Loan के लिए आवेदन कर सकते हैं");await setDoc(doc(store,"loanRequests",String(loan.id)),{loanId:String(loan.id),borrowerUid:admin?"":auth.currentUser.uid,borrowerMemberId:loan.member,externalName:String(loan.externalName||""),amount:Number(loan.amount),type:String(loan.type||""),rate:Number(loan.rate),date:String(loan.date),due:String(loan.due),status:"Pending Approval",createdAt:serverTimestamp()});if(!admin)await setDoc(doc(store,"memberLoanStatus",auth.currentUser.uid,"requests",String(loan.id)),{loanId:String(loan.id),amount:Number(loan.amount),date:String(loan.date),due:String(loan.due),status:"Pending Approval",createdAt:new Date().toISOString()});};
@@ -269,6 +270,32 @@ window.loadRegistrationRequests=async()=>{
 };
 window.approveRegistration=async(id,uid)=>{if(!confirm(id+' को सदस्य के रूप में मंजूर करें?'))return;try{const req=await getDoc(doc(store,'registrationRequests',id));if(!req.exists()||req.data().uid!==uid)throw new Error('Registration record नहीं मिला।');const r=req.data();await setDoc(doc(store,'members',uid),{memberId:id,name:r.name,phone:r.phone,approved:true,role:'member',approvedAt:serverTimestamp()});await updateDoc(doc(store,'registrationRequests',id),{status:'Approved',approvedAt:serverTimestamp()});alert('Member मंजूर हो गया। अब वह Member ID + Password से Login कर सकता है।');loadRegistrationRequests();}catch(e){alert('Approval नहीं हुआ: '+e.message);}};
 window.rejectRegistration=async(id)=>{if(!confirm(id+' का Registration Reject करें?'))return;try{await updateDoc(doc(store,'registrationRequests',id),{status:'Rejected',rejectedAt:serverTimestamp()});alert('Registration Reject हो गया।');loadRegistrationRequests();}catch(e){alert('Reject नहीं हुआ: '+e.message);}};
+// APNA FUND security: sign out after 1 minute of inactivity.
+// Backgrounding the browser/app pauses the idle timer so switching to another app does not log the user out.
+const APNA_IDLE_TIMEOUT_MS = 60 * 1000;
+let apnaIdleTimer = null;
+function apnaStopIdleTimer(){ if(apnaIdleTimer){ clearTimeout(apnaIdleTimer); apnaIdleTimer=null; } }
+async function apnaAutoLogout(){
+  apnaStopIdleTimer();
+  if(!auth.currentUser) return;
+  try { await signOut(auth); } catch(e) { console.error('Auto logout failed:',e); }
+  document.getElementById('appView').classList.add('hidden');
+  document.getElementById('memberView').classList.add('hidden');
+  document.getElementById('loginView').classList.remove('hidden');
+  document.getElementById('loginPass').value='';
+  document.getElementById('memberLoginPass').value='';
+  alert('सुरक्षा के लिए 1 मिनट की निष्क्रियता के बाद Logout कर दिया गया।');
+}
+function apnaResetIdleTimer(){
+  apnaStopIdleTimer();
+  if(!auth.currentUser || document.hidden) return;
+  apnaIdleTimer=setTimeout(()=>{ if(!document.hidden) apnaAutoLogout(); },APNA_IDLE_TIMEOUT_MS);
+}
+['pointerdown','keydown','touchstart','scroll'].forEach(evt=>window.addEventListener(evt,apnaResetIdleTimer,{passive:true}));
+document.addEventListener('visibilitychange',()=>{
+  apnaStopIdleTimer();
+  if(!document.hidden && auth.currentUser) apnaResetIdleTimer();
+});
 window.apnaFirebaseLogin = async () => {
   const email = document.getElementById('loginEmail').value.trim();
   const password = document.getElementById('loginPass').value;
@@ -297,6 +324,7 @@ window.apnaFirebaseLogin = async () => {
     if (typeof window.loadRegistrationRequests === 'function') window.loadRegistrationRequests();
      if (typeof window.loadLoanRequests === 'function') window.loadLoanRequests();
     alert('Firebase Admin login सफल। Cloud backup चालू है।');
+    apnaResetIdleTimer();
   } catch (e) { console.error(e); alert('Login/Cloud access नहीं हुआ: ' + (e.message || e)); }
 };
 window.apnaFirebaseLogout = async () => { try { await signOut(auth); } finally { document.getElementById('appView').classList.add('hidden'); document.getElementById('loginView').classList.remove('hidden'); document.getElementById('loginPass').value=''; } };
@@ -343,6 +371,7 @@ async function restoreSignedInSession(user) {
   await window.loadMyAccount();
   await window.loadMyLoanRequests();
   await window.loadMemberLoanVotes();
+  apnaResetIdleTimer();
 }
 onAuthStateChanged(auth, async user => {
   if (initialAuthStateHandled) return;
