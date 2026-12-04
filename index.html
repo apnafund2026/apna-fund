@@ -127,7 +127,7 @@ window.addEventListener("unhandledrejection", function(e) {
 try {
 
 const { initializeApp } = await import("https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js");
-const { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged } = await import("https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js");
+const { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged, setPersistence, browserLocalPersistence } = await import("https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js");
 const { getFirestore, doc, getDoc, setDoc, serverTimestamp, collection, getDocs, updateDoc, deleteDoc } = await import("https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js");
 const { getFunctions, httpsCallable } = await import("https://www.gstatic.com/firebasejs/13.4.0/firebase-functions.js");
 
@@ -144,6 +144,7 @@ const firebaseConfig = {
 const ADMIN_UID = "s6K2AHjAqvdGRKhQ3ryrz2GPyAC3";
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
+await setPersistence(auth, browserLocalPersistence);
 const store = getFirestore(app);
 const functions = getFunctions(app, "asia-south1");
 const finalizeLoanCallable = httpsCallable(functions, "finalizeLoan");
@@ -307,7 +308,64 @@ window.apnaCloudSave = (payload) => {
     catch(e) { console.error(e); alert('Cloud save असफल। इंटरनेट और Firestore Rules जाँचें।'); }
   }, 700);
 };
-onAuthStateChanged(auth, user => { if (!user) return; });
+let initialAuthStateHandled = false;
+async function restoreSignedInSession(user) {
+  if (user.uid === ADMIN_UID) {
+    const snap = await getDoc(groupRef);
+    if (snap.exists() && snap.data().payload) {
+      localStorage.setItem('apnaFundDemoV2', JSON.stringify(snap.data().payload));
+      if (typeof window.load === 'function') window.load();
+    }
+    document.getElementById('loginView').classList.add('hidden');
+    document.getElementById('memberView').classList.add('hidden');
+    document.getElementById('appView').classList.remove('hidden');
+    if (typeof window.setAdminActive === 'function') window.setAdminActive(true);
+    if (typeof window.render === 'function') window.render();
+    if (typeof window.loadRegistrationRequests === 'function') window.loadRegistrationRequests();
+    if (typeof window.loadLoanRequests === 'function') window.loadLoanRequests();
+    return;
+  }
+  const profile = await getDoc(doc(store, 'members', user.uid));
+  if (!profile.exists() || profile.data().approved !== true || profile.data().role !== 'member') {
+    await signOut(auth);
+    document.getElementById('appView').classList.add('hidden');
+    document.getElementById('memberView').classList.add('hidden');
+    document.getElementById('loginView').classList.remove('hidden');
+    return;
+  }
+  const m = profile.data();
+  document.getElementById('loginView').classList.add('hidden');
+  document.getElementById('appView').classList.add('hidden');
+  document.getElementById('memberView').classList.remove('hidden');
+  document.getElementById('memberWelcome').textContent = m.name + ' (' + m.memberId + ')';
+  document.getElementById('memberProfile').innerHTML = '<p><b>Member ID:</b> ' + safeText(m.memberId) + '</p><p><b>नाम:</b> ' + safeText(m.name) + '</p><p><b>मोबाइल:</b> ' + safeText(m.phone) + '</p><p><b>स्थिति:</b> Active</p>';
+  await loadMemberPublicView();
+  await window.loadMyAccount();
+  await window.loadMyLoanRequests();
+  await window.loadMemberLoanVotes();
+}
+onAuthStateChanged(auth, async user => {
+  if (initialAuthStateHandled) return;
+  initialAuthStateHandled = true;
+  if (!user) {
+    document.getElementById('appView').classList.add('hidden');
+    document.getElementById('memberView').classList.add('hidden');
+    document.getElementById('loginView').classList.remove('hidden');
+    return;
+  }
+  try {
+    await restoreSignedInSession(user);
+  } catch (error) {
+    console.error('APNA FUND session restore failed:', error);
+    const note = document.createElement('div');
+    note.className = 'notice';
+    note.textContent = 'Login Session मौजूद है, लेकिन Portal लोड नहीं हुआ। Internet जाँचकर पेज Refresh करें।';
+    document.getElementById('loginView').prepend(note);
+    document.getElementById('appView').classList.add('hidden');
+    document.getElementById('memberView').classList.add('hidden');
+    document.getElementById('loginView').classList.remove('hidden');
+  }
+});
 
 } catch (error) {
   console.error("APNA FUND Firebase module initialization failed:", error);
