@@ -58,40 +58,7 @@ service cloud.firestore {
             .hasOnly(["status", "finalizedAt", "finalizedBy"]);
       allow delete: if isAdmin() && resource.data.status == "Pending Approval";
 
-      match /votes/{uid} {
-        allow read: if isAdmin() || isApprovedMember();
-        allow create: if isAdmin() || (
-          isApprovedMember()
-          && request.auth.uid == uid
-          && request.resource.data.uid == request.auth.uid
-          && request.resource.data.memberId ==
-            get(/databases/$(database)/documents/members/$(request.auth.uid)).data.memberId
-          && request.resource.data.choice in ["Approve", "Reject"]
-          && get(/databases/$(database)/documents/loanRequests/$(loanId)).data.status == "Pending Approval"
-          && get(/databases/$(database)/documents/loanRequests/$(loanId)).data.borrowerUid != request.auth.uid
-          && get(/databases/$(database)/documents/loanRequests/$(loanId)).data.borrowerMemberId !=
-            get(/databases/$(database)/documents/members/$(request.auth.uid)).data.memberId
-          && !exists(/databases/$(database)/documents/loanRequests/$(loanId)/votes/$(uid))
-        );
-        // Members can never change an existing vote. Admin override is limited to vote metadata.
-        allow update: if isAdmin()
-          && request.resource.data.uid == resource.data.uid
-          && request.resource.data.memberId == resource.data.memberId
-          && request.resource.data.choice in ["Approve", "Reject"]
-          && request.resource.data.adminOverride == true
-          && request.resource.data.adminUid == request.auth.uid
-          && request.resource.data.previousChoice == resource.data.choice
-          && request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly([
-                "choice",
-                "adminOverride",
-                "previousChoice",
-                "adminUid",
-                "adminUpdatedAt"
-              ])
-          && get(/databases/$(database)/documents/loanRequests/$(loanId)).data.status == "Pending Approval";
-        allow delete: if isAdmin();
-      }
+
     }
 
     match /memberLoanStatus/{uid}/requests/{loanId} {
