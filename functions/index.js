@@ -46,6 +46,14 @@ exports.finalizeLoan = onCall({ region: "asia-south1" }, async (request) => {
     if (!eligible.length) {
       throw new HttpsError("failed-precondition", "वोट देने योग्य सक्रिय सदस्य नहीं मिले।");
     }
+    // APNA FUND member-loan rule: one borrower + exactly nine eligible voters.
+    if (loan.borrowerMemberId !== "EXTERNAL" && eligible.length !== 9) {
+      throw new HttpsError(
+        "failed-precondition",
+        "इस Member Loan के लिए 9 सक्रिय और मंजूर वोटर जरूरी हैं। अभी योग्य वोटर: " + eligible.length +
+        ". पहले सभी 10 सदस्यों की Active सूची और Member Login approval पूरा करें।"
+      );
+    }
 
     const profileByMemberId = new Map();
     for (const profileDoc of profilesSnap.docs) {
