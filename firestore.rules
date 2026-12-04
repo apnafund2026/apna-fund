@@ -67,8 +67,23 @@ service cloud.firestore {
             get(/databases/$(database)/documents/members/$(request.auth.uid)).data.memberId
           && !exists(/databases/$(database)/documents/loanRequests/$(loanId)/votes/$(uid))
         );
-        // Members can never change an existing vote. Admin may override it.
-        allow update: if isAdmin();
+        // Members can never change an existing vote. Admin override is limited to vote metadata.
+        allow update: if isAdmin()
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.memberId == resource.data.memberId
+          && request.resource.data.choice in ["Approve", "Reject"]
+          && request.resource.data.adminOverride == true
+          && request.resource.data.adminUid == request.auth.uid
+          && request.resource.data.previousChoice == resource.data.choice
+          && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly([
+                "choice",
+                "adminOverride",
+                "previousChoice",
+                "adminUid",
+                "adminUpdatedAt"
+              ])
+          && get(/databases/$(database)/documents/loanRequests/$(loanId)).data.status == "Pending Approval";
         allow delete: if isAdmin();
       }
     }
