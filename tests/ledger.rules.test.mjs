@@ -214,7 +214,8 @@ test("admin savings verification must pair the event and exact aggregate increme
     const s = snap.data();
     tx.set(eventRef, {
       kind: "SAVINGS_VERIFIED", amountPaise: 50000,
-      memberId: "AF001", createdAt: new Date().toISOString()
+      memberId: "AF001", month: "2026-12", utr: "UTR123456",
+      paymentDate: "2026-12-05", createdAt: new Date().toISOString()
     });
     tx.update(stateRef, {
       verifiedSavingsPaise: s.verifiedSavingsPaise + 50000,
