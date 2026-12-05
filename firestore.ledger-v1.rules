@@ -161,7 +161,7 @@ service cloud.firestore {
     }
 
     match /ledgerLoanRequests/{loanId} {
-      allow read: if isAdmin() || isApprovedMember();
+      allow read: if isAdmin() || (isApprovedMember() && resource.data.borrowerUid == request.auth.uid);
       allow create: if request.resource.data.keys().hasOnly([
           "borrowerUid", "borrowerMemberId", "amountPaise", "status", "createdAt"
         ])
