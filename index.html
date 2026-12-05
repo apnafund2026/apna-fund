@@ -152,6 +152,7 @@ try {
 const { initializeApp } = await import("https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js");
 const { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged, setPersistence, browserLocalPersistence } = await import("https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js");
 const { getFirestore, doc, getDoc, setDoc, serverTimestamp, collection, getDocs, updateDoc, deleteDoc } = await import("https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js");
+const { getFunctions, httpsCallable } = await import("https://www.gstatic.com/firebasejs/13.4.0/firebase-functions.js");
 
 // Firebase settings are embedded so this app is kept in one HTML file.
 const firebaseConfig = {
@@ -168,6 +169,9 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 await setPersistence(auth, browserLocalPersistence);
 const store = getFirestore(app);
+const functions = getFunctions(app, "asia-south1");
+const createLedgerLoanCall = httpsCallable(functions, "createLedgerLoanRequest");
+const finalizeLedgerLoanCall = httpsCallable(functions, "finalizeLedgerLoan");
 const groupRef = doc(store, "groupData", "main");
 let saveTimer = null;
 function memberEmail(id){return id.trim().toLowerCase()+"@apnafund.in";}
@@ -270,7 +274,8 @@ window.memberLogin=async()=>{
     await loadMyLoanRequests(); 
  }catch(e){console.error(e);alert('Login नहीं हुआ: '+(e.code==='auth/invalid-credential'?'Member ID या Password गलत है।':e.message));}
 };
-window.apnaCreateLoanRequest=async(loan)=>{if(!auth.currentUser)throw new Error("Login जरूरी है");const admin=auth.currentUser.uid===ADMIN_UID;const profile=admin?null:await getDoc(doc(store,"members",auth.currentUser.uid));if(!admin&&(!profile.exists()||profile.data().approved!==true||profile.data().role!=="member"))throw new Error("मंजूर सदस्य Login जरूरी है");if(!admin&&(loan.member!==profile.data().memberId||String(loan.type).startsWith("External")))throw new Error("आप केवल अपने Member Loan के लिए आवेदन कर सकते हैं");await setDoc(doc(store,"loanRequests",String(loan.id)),{loanId:String(loan.id),borrowerUid:admin?"":auth.currentUser.uid,borrowerMemberId:loan.member,externalName:String(loan.externalName||""),amount:Number(loan.amount),type:String(loan.type||""),rate:Number(loan.rate),date:String(loan.date),due:String(loan.due),status:"Pending Approval",createdAt:serverTimestamp()});if(!admin)await setDoc(doc(store,"memberLoanStatus",auth.currentUser.uid,"requests",String(loan.id)),{loanId:String(loan.id),amount:Number(loan.amount),date:String(loan.date),due:String(loan.due),status:"Pending Approval",createdAt:new Date().toISOString()});};
+window.apnaCreateLoanRequest=async(loan)=>{if(!auth.currentUser)throw new Error("Login जरूरी है");const admin=auth.currentUser.uid===ADMIN_UID;const result=await createLedgerLoanCall({amount:Number(loan.amount),date:String(loan.date),due:String(loan.due),type:String(loan.type||"Member Loan"),borrowerMemberId:admin?String(loan.member||""):"",borrowerUid:admin?"":auth.currentUser.uid,externalName:String(loan.externalName||""),externalPhone:String(loan.externalPhone||"")});return result.data;};
+window.apnaFinalizeLoanRequest=async(loanId,status)=>{if(!auth.currentUser||auth.currentUser.uid!==ADMIN_UID)throw new Error("Admin login जरूरी है");const result=await finalizeLedgerLoanCall({loanId:String(loanId),decision:status});return result.data;};
 window.apnaDeleteLoanRequest=async(loanId)=>{if(!auth.currentUser||auth.currentUser.uid!==ADMIN_UID)throw new Error("Admin login जरूरी है");const ref=doc(store,"loanRequests",String(loanId));const snap=await getDoc(ref);if(!snap.exists())throw new Error("Firebase में यह लोन रिकॉर्ड नहीं मिला");const req=snap.data();if(req.status!=="Pending Approval")throw new Error("केवल Pending Approval रिकॉर्ड हटाया जा सकता है");await deleteDoc(ref);if(req.borrowerUid)await deleteDoc(doc(store,"memberLoanStatus",req.borrowerUid,"requests",String(loanId)));};
 window.apnaFinalizeLoanRequest=async(loanId,status)=>{
  if(!auth.currentUser||auth.currentUser.uid!==ADMIN_UID)throw new Error("Admin login जरूरी है");
