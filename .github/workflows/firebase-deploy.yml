@@ -27,10 +27,14 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: Install Ledger V1 test dependencies
+        run: npm install
+      - name: Run Ledger V1 Firestore Emulator security tests
+        run: npm run test:ledger
+      - name: Check Cloud Function JavaScript syntax
+        run: node --check functions/index.js
       - name: Install Firebase CLI
         run: npm install -g firebase-tools
-      - name: Check Cloud Functions syntax
-        run: node --check functions/index.js
       - name: Install Cloud Functions dependencies
         working-directory: functions
         run: npm install --omit=dev
