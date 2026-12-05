@@ -42,6 +42,7 @@ service cloud.firestore {
           // Verify savings: the immutable event and aggregate must be written together.
           (
             request.resource.data.lastOperationKind == "SAVINGS_VERIFIED"
+            && !exists(/databases/$(database)/documents/savingsLedger/$(request.resource.data.lastOperationId))
             && existsAfter(/databases/$(database)/documents/savingsLedger/$(request.resource.data.lastOperationId))
             && getAfter(/databases/$(database)/documents/savingsLedger/$(request.resource.data.lastOperationId)).data.kind == "SAVINGS_VERIFIED"
             && getAfter(/databases/$(database)/documents/savingsLedger/$(request.resource.data.lastOperationId)).data.amountPaise > 0
@@ -55,6 +56,7 @@ service cloud.firestore {
           // Reserve a pending application before it can be recorded.
           (
             request.resource.data.lastOperationKind == "LOAN_RESERVED"
+            && !exists(/databases/$(database)/documents/ledgerLoanRequests/$(request.resource.data.lastOperationId))
             && existsAfter(/databases/$(database)/documents/ledgerLoanRequests/$(request.resource.data.lastOperationId))
             && getAfter(/databases/$(database)/documents/ledgerLoanRequests/$(request.resource.data.lastOperationId)).data.status == "Pending Approval"
             && (isAdmin() || getAfter(/databases/$(database)/documents/ledgerLoanRequests/$(request.resource.data.lastOperationId)).data.borrowerUid == request.auth.uid)
@@ -68,6 +70,8 @@ service cloud.firestore {
           // Reject a pending application and release its reservation.
           (
             request.resource.data.lastOperationKind == "LOAN_REJECTED"
+            && exists(/databases/$(database)/documents/ledgerLoanRequests/$(request.resource.data.lastOperationId))
+            && get(/databases/$(database)/documents/ledgerLoanRequests/$(request.resource.data.lastOperationId)).data.status == "Pending Approval"
             && existsAfter(/databases/$(database)/documents/ledgerLoanRequests/$(request.resource.data.lastOperationId))
             && getAfter(/databases/$(database)/documents/ledgerLoanRequests/$(request.resource.data.lastOperationId)).data.status == "Not Approved"
             && request.resource.data.pendingLoanReservedPaise
@@ -80,6 +84,8 @@ service cloud.firestore {
           // Approve: move the same amount from reserved to outstanding.
           (
             request.resource.data.lastOperationKind == "LOAN_APPROVED"
+            && exists(/databases/$(database)/documents/ledgerLoanRequests/$(request.resource.data.lastOperationId))
+            && get(/databases/$(database)/documents/ledgerLoanRequests/$(request.resource.data.lastOperationId)).data.status == "Pending Approval"
             && existsAfter(/databases/$(database)/documents/ledgerLoanRequests/$(request.resource.data.lastOperationId))
             && getAfter(/databases/$(database)/documents/ledgerLoanRequests/$(request.resource.data.lastOperationId)).data.status == "Approved"
             && request.resource.data.pendingLoanReservedPaise
