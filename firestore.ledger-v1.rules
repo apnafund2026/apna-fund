@@ -33,7 +33,16 @@ service cloud.firestore {
 
     match /fundState/{docId} {
       allow read: if docId == "main" && (isAdmin() || isApprovedMember());
-      allow create: if false; // Initial migration/seed is deliberately not client-writable.
+      allow create: if docId == "main" && isAdmin()
+        && !exists(statePath())
+        && validState(request.resource.data)
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.lastOperationId == "initial"
+        && request.resource.data.lastOperationKind == "MIGRATION_SEED"
+        && existsAfter(/databases/$(database)/documents/migrationSeed/main)
+        && getAfter(/databases/$(database)/documents/migrationSeed/main).data.verifiedSavingsPaise == request.resource.data.verifiedSavingsPaise
+        && getAfter(/databases/$(database)/documents/migrationSeed/main).data.loanPrincipalOutstandingPaise == request.resource.data.loanPrincipalOutstandingPaise
+        && getAfter(/databases/$(database)/documents/migrationSeed/main).data.pendingLoanReservedPaise == request.resource.data.pendingLoanReservedPaise;
       allow update: if docId == "main"
         && (isAdmin() || (isApprovedMember() && request.resource.data.lastOperationKind == "LOAN_RESERVED"))
         && validState(request.resource.data)
@@ -102,6 +111,38 @@ service cloud.firestore {
           )
         );
       allow delete: if false;
+    }
+
+    match /migrationSeed/{docId} {
+      allow read: if isAdmin();
+      allow create: if docId == "main" && isAdmin()
+        && !exists(statePath())
+        && request.resource.data.keys().hasOnly([
+          "verifiedSavingsPaise", "loanPrincipalOutstandingPaise",
+          "pendingLoanReservedPaise", "legacySavingsCount", "legacyLoanCount",
+          "createdAt", "source"
+        ])
+        && request.resource.data.verifiedSavingsPaise is int
+        && request.resource.data.loanPrincipalOutstandingPaise is int
+        && request.resource.data.pendingLoanReservedPaise is int
+        && request.resource.data.legacySavingsCount is int
+        && request.resource.data.legacyLoanCount is int
+        && request.resource.data.verifiedSavingsPaise >= 0
+        && request.resource.data.loanPrincipalOutstandingPaise >= 0
+        && request.resource.data.pendingLoanReservedPaise >= 0
+        && request.resource.data.legacySavingsCount >= 0
+        && request.resource.data.legacyLoanCount >= 0
+        && 100 * (request.resource.data.loanPrincipalOutstandingPaise + request.resource.data.pendingLoanReservedPaise)
+             <= 70 * request.resource.data.verifiedSavingsPaise
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.source == "legacy-admin-preview"
+        && existsAfter(statePath())
+        && getAfter(statePath()).data.lastOperationKind == "MIGRATION_SEED"
+        && getAfter(statePath()).data.lastOperationId == "initial"
+        && getAfter(statePath()).data.verifiedSavingsPaise == request.resource.data.verifiedSavingsPaise
+        && getAfter(statePath()).data.loanPrincipalOutstandingPaise == request.resource.data.loanPrincipalOutstandingPaise
+        && getAfter(statePath()).data.pendingLoanReservedPaise == request.resource.data.pendingLoanReservedPaise;
+      allow update, delete: if false;
     }
 
     match /savingsLedger/{entryId} {
