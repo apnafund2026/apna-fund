@@ -294,6 +294,8 @@ window.loadLoanRequests=async()=>{
   if(!auth.currentUser||auth.currentUser.uid!==ADMIN_UID)throw new Error("Admin login जरूरी है");
   const snap=await getDocs(collection(store,"ledgerLoanRequests"));
   const rows=snap.docs.map(d=>({...d.data(),loanId:d.id})).filter(x=>x.status==="Pending Approval");
+  for(const r of rows){if(!db.loans.some(x=>String(x.id)===String(r.loanId))){db.loans.push({id:String(r.loanId),member:r.borrowerMemberId,externalName:r.externalName||"",externalPhone:r.externalPhone||"",amount:Number(r.amountPaise||0)/100,rate:Number(r.rate||2),date:r.date,due:r.due,type:r.type||"Member Loan",paid:0,principalPaid:0,interestPaid:0,repayments:[],status:"Pending Approval"});}}
+  save();
   box.innerHTML=rows.length?rows.map(r=>{
    const amount=(Number(r.amountPaise||0)/100).toLocaleString("en-IN",{maximumFractionDigits:2});
    const id=JSON.stringify(String(r.loanId));
