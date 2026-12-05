@@ -65,6 +65,54 @@ async function reserve(db, loanId, amountPaise, uid = MEMBER_UID) {
   });
 }
 
+test("one-time migration seed requires a paired manifest and obeys the 70% cap", async () => {
+  await env.clearFirestore();
+  const adminDb = env.authenticatedContext(ADMIN_UID).firestore();
+  await assertSucceeds(runTransaction(adminDb, async tx => {
+    const stateRef = doc(adminDb, "fundState/main");
+    const manifestRef = doc(adminDb, "migrationSeed/main");
+    tx.set(manifestRef, {
+      verifiedSavingsPaise: 100000,
+      loanPrincipalOutstandingPaise: 20000,
+      pendingLoanReservedPaise: 10000,
+      legacySavingsCount: 1,
+      legacyLoanCount: 2,
+      source: "legacy-admin-preview",
+      createdAt: serverTimestamp()
+    });
+    tx.set(stateRef, {
+      verifiedSavingsPaise: 100000,
+      loanPrincipalOutstandingPaise: 20000,
+      pendingLoanReservedPaise: 10000,
+      lastOperationId: "initial",
+      lastOperationKind: "MIGRATION_SEED",
+      updatedAt: serverTimestamp()
+    });
+  }));
+  await assertFails(runTransaction(adminDb, async tx => {
+    tx.set(doc(adminDb, "migrationSeed/main"), {
+      verifiedSavingsPaise: 100000, loanPrincipalOutstandingPaise: 70000,
+      pendingLoanReservedPaise: 1, legacySavingsCount: 1, legacyLoanCount: 1,
+      source: "legacy-admin-preview", createdAt: serverTimestamp()
+    });
+    tx.set(doc(adminDb, "fundState/main"), {
+      verifiedSavingsPaise: 100000, loanPrincipalOutstandingPaise: 70000,
+      pendingLoanReservedPaise: 1, lastOperationId: "initial",
+      lastOperationKind: "MIGRATION_SEED", updatedAt: serverTimestamp()
+    });
+  }));
+});
+
+test("members cannot create a migration seed", async () => {
+  await env.clearFirestore();
+  const memberDb = env.authenticatedContext(MEMBER_UID).firestore();
+  await assertFails(setDoc(doc(memberDb, "migrationSeed/main"), {
+    verifiedSavingsPaise: 100000, loanPrincipalOutstandingPaise: 0,
+    pendingLoanReservedPaise: 0, legacySavingsCount: 0, legacyLoanCount: 0,
+    source: "legacy-admin-preview", createdAt: serverTimestamp()
+  }));
+});
+
 test("₹700 cap: ₹700 reserve passes, ₹701 reserve is rejected", async () => {
   const db = env.authenticatedContext(MEMBER_UID).firestore();
   await assertSucceeds(reserve(db, "loan-700", 70000));
