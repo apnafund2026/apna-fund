@@ -1,0 +1,169 @@
+import { readFile } from "node:fs/promises";
+import { before, after, beforeEach, test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  initializeTestEnvironment,
+  assertSucceeds,
+  assertFails
+} from "@firebase/rules-unit-testing";
+import {
+  doc, setDoc, updateDoc, runTransaction, serverTimestamp, getDoc
+} from "firebase/firestore";
+
+const PROJECT_ID = "demo-apna-fund";
+const ADMIN_UID = "s6K2AHjAqvdGRKhQ3ryrz2GPyAC3";
+const MEMBER_UID = "test-member-001";
+let env;
+
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: {
+      rules: await readFile(new URL("../firestore.ledger-v1.rules", import.meta.url), "utf8")
+    }
+  });
+});
+
+after(async () => { await env.cleanup(); });
+
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    await setDoc(doc(db, "members", MEMBER_UID), {
+      memberId: "AF001", approved: true, role: "member"
+    });
+    await setDoc(doc(db, "fundState/main"), {
+      verifiedSavingsPaise: 100000,
+      loanPrincipalOutstandingPaise: 0,
+      pendingLoanReservedPaise: 0,
+      lastOperationId: "seed",
+      lastOperationKind: "SEED"
+    });
+  });
+});
+
+async function reserve(db, loanId, amountPaise, uid = MEMBER_UID) {
+  return runTransaction(db, async tx => {
+    const stateRef = doc(db, "fundState/main");
+    const loanRef = doc(db, "ledgerLoanRequests", loanId);
+    const stateSnap = await tx.get(stateRef);
+    const s = stateSnap.data();
+    tx.set(loanRef, {
+      borrowerUid: uid,
+      borrowerMemberId: "AF001",
+      amountPaise,
+      status: "Pending Approval",
+      createdAt: new Date().toISOString()
+    });
+    tx.update(stateRef, {
+      pendingLoanReservedPaise: s.pendingLoanReservedPaise + amountPaise,
+      lastOperationId: loanId,
+      lastOperationKind: "LOAN_RESERVED",
+      updatedAt: serverTimestamp()
+    });
+  });
+}
+
+test("₹700 cap: ₹700 reserve passes, ₹701 reserve is rejected", async () => {
+  const db = env.authenticatedContext(MEMBER_UID).firestore();
+  await assertSucceeds(reserve(db, "loan-700", 70000));
+  await assertFails(reserve(db, "loan-701", 70100));
+});
+
+test("a loan request without its paired fund-state reservation is rejected", async () => {
+  const db = env.authenticatedContext(MEMBER_UID).firestore();
+  await assertFails(setDoc(doc(db, "ledgerLoanRequests", "unpaired"), {
+    borrowerUid: MEMBER_UID, borrowerMemberId: "AF001",
+    amountPaise: 1000, status: "Pending Approval", createdAt: new Date().toISOString()
+  }));
+});
+
+test("member cannot write the authoritative fund state or savings ledger", async () => {
+  const db = env.authenticatedContext(MEMBER_UID).firestore();
+  await assertFails(updateDoc(doc(db, "fundState/main"), {
+    verifiedSavingsPaise: 99999999
+  }));
+  await assertFails(setDoc(doc(db, "savingsLedger", "fake"), {
+    kind: "SAVINGS_VERIFIED", amountPaise: 99999999, memberId: "AF001"
+  }));
+});
+
+test("admin savings verification must pair the event and exact aggregate increment", async () => {
+  const db = env.authenticatedContext(ADMIN_UID).firestore();
+  await assertSucceeds(runTransaction(db, async tx => {
+    const stateRef = doc(db, "fundState/main");
+    const eventRef = doc(db, "savingsLedger", "save-1");
+    const snap = await tx.get(stateRef);
+    const s = snap.data();
+    tx.set(eventRef, {
+      kind: "SAVINGS_VERIFIED", amountPaise: 50000,
+      memberId: "AF001", createdAt: new Date().toISOString()
+    });
+    tx.update(stateRef, {
+      verifiedSavingsPaise: s.verifiedSavingsPaise + 50000,
+      lastOperationId: "save-1",
+      lastOperationKind: "SAVINGS_VERIFIED",
+      updatedAt: serverTimestamp()
+    });
+  }));
+  const state = (await getDoc(doc(db, "fundState/main"))).data();
+  assert.equal(state.verifiedSavingsPaise, 150000);
+});
+
+test("admin cannot approve a loan without atomically moving reserve to outstanding", async () => {
+  const memberDb = env.authenticatedContext(MEMBER_UID).firestore();
+  await assertSucceeds(reserve(memberDb, "loan-1", 40000));
+  const adminDb = env.authenticatedContext(ADMIN_UID).firestore();
+  await assertFails(updateDoc(doc(adminDb, "ledgerLoanRequests", "loan-1"), {
+    status: "Approved", finalizedBy: ADMIN_UID, finalizedAt: new Date()
+  }));
+});
+
+test("reject releases exactly the reserved amount", async () => {
+  const memberDb = env.authenticatedContext(MEMBER_UID).firestore();
+  await assertSucceeds(reserve(memberDb, "loan-reject", 30000));
+  const adminDb = env.authenticatedContext(ADMIN_UID).firestore();
+  await assertSucceeds(runTransaction(adminDb, async tx => {
+    const stateRef = doc(adminDb, "fundState/main");
+    const loanRef = doc(adminDb, "ledgerLoanRequests/loan-reject");
+    const [stateSnap, loanSnap] = await Promise.all([tx.get(stateRef), tx.get(loanRef)]);
+    const s = stateSnap.data(), loan = loanSnap.data();
+    tx.update(loanRef, {
+      status: "Not Approved", finalizedBy: ADMIN_UID, finalizedAt: serverTimestamp()
+    });
+    tx.update(stateRef, {
+      pendingLoanReservedPaise: s.pendingLoanReservedPaise - loan.amountPaise,
+      lastOperationId: "loan-reject",
+      lastOperationKind: "LOAN_REJECTED",
+      updatedAt: serverTimestamp()
+    });
+  }));
+  const state = (await getDoc(doc(adminDb, "fundState/main"))).data();
+  assert.equal(state.pendingLoanReservedPaise, 0);
+});
+
+test("approval moves reserved principal to outstanding without changing committed total", async () => {
+  const memberDb = env.authenticatedContext(MEMBER_UID).firestore();
+  await assertSucceeds(reserve(memberDb, "loan-approve", 25000));
+  const adminDb = env.authenticatedContext(ADMIN_UID).firestore();
+  await assertSucceeds(runTransaction(adminDb, async tx => {
+    const stateRef = doc(adminDb, "fundState/main");
+    const loanRef = doc(adminDb, "ledgerLoanRequests/loan-approve");
+    const [stateSnap, loanSnap] = await Promise.all([tx.get(stateRef), tx.get(loanRef)]);
+    const s = stateSnap.data(), loan = loanSnap.data();
+    tx.update(loanRef, {
+      status: "Approved", finalizedBy: ADMIN_UID, finalizedAt: serverTimestamp()
+    });
+    tx.update(stateRef, {
+      pendingLoanReservedPaise: s.pendingLoanReservedPaise - loan.amountPaise,
+      loanPrincipalOutstandingPaise: s.loanPrincipalOutstandingPaise + loan.amountPaise,
+      lastOperationId: "loan-approve",
+      lastOperationKind: "LOAN_APPROVED",
+      updatedAt: serverTimestamp()
+    });
+  }));
+  const state = (await getDoc(doc(adminDb, "fundState/main"))).data();
+  assert.equal(state.pendingLoanReservedPaise, 0);
+  assert.equal(state.loanPrincipalOutstandingPaise, 25000);
+});
