@@ -160,6 +160,26 @@ test("a member can read only their own Ledger loan request", async () => {
   await assertSucceeds(getDoc(doc(adminDb, "ledgerLoanRequests/other-loan")));
 });
 
+
+test("legacy loan records are private to their borrower and Admin", async () => {
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    await setDoc(doc(db, "loanRequests", "own-legacy"), {
+      borrowerUid: MEMBER_UID, borrowerMemberId: "AF001", amount: 500,
+      status: "Pending Approval"
+    });
+    await setDoc(doc(db, "loanRequests", "other-legacy"), {
+      borrowerUid: "another-member", borrowerMemberId: "AF002", amount: 900,
+      status: "Pending Approval"
+    });
+  });
+  const memberDb = env.authenticatedContext(MEMBER_UID).firestore();
+  await assertSucceeds(getDoc(doc(memberDb, "loanRequests/own-legacy")));
+  await assertFails(getDoc(doc(memberDb, "loanRequests/other-legacy")));
+  const adminDb = env.authenticatedContext(ADMIN_UID).firestore();
+  await assertSucceeds(getDoc(doc(adminDb, "loanRequests/other-legacy")));
+});
+
 test("member cannot write the authoritative fund state or savings ledger", async () => {
   const db = env.authenticatedContext(MEMBER_UID).firestore();
   await assertFails(updateDoc(doc(db, "fundState/main"), {
