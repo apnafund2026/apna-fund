@@ -135,6 +135,7 @@ exports.createLedgerLoanRequest = onCall({ region: "asia-south1" }, async (reque
     if (100 * (outstanding + pending + amountPaise) > 70 * verified) {
       throw new HttpsError("failed-precondition", "70% फंड सीमा के अनुसार उपलब्ध राशि पर्याप्त नहीं है।");
     }
+    const memberStatusRef = !isAdmin ? db.doc("memberLoanStatus/" + uid + "/requests/" + loanRef.id) : null;
     tx.create(loanRef, {
       borrowerUid: isAdmin ? (request.data?.borrowerUid || "") : uid,
       borrowerMemberId,
@@ -148,6 +149,17 @@ exports.createLedgerLoanRequest = onCall({ region: "asia-south1" }, async (reque
       externalName: isAdmin ? externalName : "",
       externalPhone: isAdmin ? externalPhone : ""
     });
+    if (memberStatusRef) {
+      tx.create(memberStatusRef, {
+        loanId: loanRef.id,
+        amount: amountPaise / 100,
+        date,
+        due,
+        rate,
+        status: "Pending Approval",
+        createdAt: new Date().toISOString()
+      });
+    }
     tx.update(stateRef, {
       pendingLoanReservedPaise: pending + amountPaise,
       lastOperationId: loanRef.id,
@@ -177,7 +189,13 @@ exports.finalizeLedgerLoan = onCall({ region: "asia-south1" }, async (request) =
   const loanRef = db.doc("ledgerLoanRequests/" + loanId);
 
   return db.runTransaction(async (tx) => {
-    const [stateSnap, loanSnap] = await Promise.all([tx.get(stateRef), tx.get(loanRef)]);
+    const loanPre = await loanRef.get();
+    const borrowerUid = loanPre.exists ? String(loanPre.data().borrowerUid || "") : "";
+    const memberStatusRef = borrowerUid ? db.doc("memberLoanStatus/" + borrowerUid + "/requests/" + loanId) : null;
+    const [stateSnap, loanSnap, memberStatusSnap] = await Promise.all([
+      tx.get(stateRef), tx.get(loanRef),
+      memberStatusRef ? tx.get(memberStatusRef) : Promise.resolve(null)
+    ]);
     if (!stateSnap.exists) {
       throw new HttpsError("failed-precondition", "Ledger अभी initialize/migrate नहीं हुआ है।");
     }
@@ -211,6 +229,12 @@ exports.finalizeLedgerLoan = onCall({ region: "asia-south1" }, async (request) =
       finalizedAt: FieldValue.serverTimestamp(),
       finalizedBy: request.auth.uid
     });
+    if (memberStatusRef && memberStatusSnap?.exists) {
+      tx.update(memberStatusRef, {
+        status: decision,
+        finalizedAt: FieldValue.serverTimestamp()
+      });
+    }
     tx.update(stateRef, {
       pendingLoanReservedPaise: nextPending,
       loanPrincipalOutstandingPaise: nextOutstanding,
