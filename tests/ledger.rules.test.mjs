@@ -71,6 +71,20 @@ test("₹700 cap: ₹700 reserve passes, ₹701 reserve is rejected", async () =
   await assertFails(reserve(db, "loan-701", 70100));
 });
 
+
+test("two concurrent reservations cannot exceed the 70 percent cap", async () => {
+  const db = env.authenticatedContext(MEMBER_UID).firestore();
+  const results = await Promise.allSettled([
+    reserve(db, "concurrent-a", 40000),
+    reserve(db, "concurrent-b", 40000)
+  ]);
+  const successes = results.filter(x => x.status === "fulfilled");
+  assert.equal(successes.length, 1);
+  const state = (await getDoc(doc(db, "fundState/main"))).data();
+  assert.equal(state.pendingLoanReservedPaise, 40000);
+  assert.ok(state.pendingLoanReservedPaise <= 70000);
+});
+
 test("a loan request without its paired fund-state reservation is rejected", async () => {
   const db = env.authenticatedContext(MEMBER_UID).firestore();
   await assertFails(setDoc(doc(db, "ledgerLoanRequests", "unpaired"), {
