@@ -314,6 +314,11 @@ window.loadRegistrationRequests=async()=>{
 };
 window.approveRegistration=async(id,uid)=>{if(!confirm(id+' को सदस्य के रूप में मंजूर करें?'))return;try{const req=await getDoc(doc(store,'registrationRequests',id));if(!req.exists()||req.data().uid!==uid)throw new Error('Registration record नहीं मिला।');const r=req.data();await setDoc(doc(store,'members',uid),{memberId:id,name:r.name,phone:r.phone,approved:true,role:'member',approvedAt:serverTimestamp()});await updateDoc(doc(store,'registrationRequests',id),{status:'Approved',approvedAt:serverTimestamp()});alert('Member मंजूर हो गया। अब वह Member ID + Password से Login कर सकता है।');loadRegistrationRequests();}catch(e){alert('Approval नहीं हुआ: '+e.message);}};
 window.rejectRegistration=async(id)=>{if(!confirm(id+' का Registration Reject करें?'))return;try{await updateDoc(doc(store,'registrationRequests',id),{status:'Rejected',rejectedAt:serverTimestamp()});alert('Registration Reject हो गया।');loadRegistrationRequests();}catch(e){alert('Reject नहीं हुआ: '+e.message);}};
+window.apnaReadLedgerState=async()=>{
+ if(!auth.currentUser||auth.currentUser.uid!==ADMIN_UID)throw new Error("केवल Admin login में उपलब्ध");
+ const snap=await getDoc(doc(store,"fundState","main"));
+ return snap.exists()?snap.data():null;
+};
 window.apnaFirebaseLogin = async () => {
   const email = document.getElementById('loginEmail').value.trim();
   const password = document.getElementById('loginPass').value;
