@@ -146,9 +146,10 @@ service cloud.firestore {
     }
 
     match /savingsLedger/{entryId} {
-      allow read: if isAdmin() || isApprovedMember();
+      // Individual contribution records are private; members read only fundState/main aggregate.
+      allow read: if isAdmin();
       allow create: if isAdmin()
-        && request.resource.data.keys().hasOnly(["kind", "amountPaise", "memberId", "createdAt"])
+        && request.resource.data.keys().hasOnly(["kind", "amountPaise", "memberId", "month", "utr", "paymentDate", "createdAt"])
         && request.resource.data.kind == "SAVINGS_VERIFIED"
         && request.resource.data.amountPaise is int
         && request.resource.data.amountPaise > 0
