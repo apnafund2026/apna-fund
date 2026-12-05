@@ -280,9 +280,14 @@ exports.verifyLedgerSavings = onCall({ region: "asia-south1" }, async (request) 
   const stateRef = db.doc("fundState/main");
   const entryRef = db.collection("savingsLedger").doc();
   return db.runTransaction(async (tx) => {
-    const [stateSnap, utrLockSnap, monthLockSnap] = await Promise.all([
-      tx.get(stateRef), tx.get(utrLockRef), tx.get(monthLockRef)
+    const [stateSnap, utrLockSnap, monthLockSnap, groupSnap] = await Promise.all([
+      tx.get(stateRef), tx.get(utrLockRef), tx.get(monthLockRef), tx.get(db.doc("groupData/main"))
     ]);
+    const groupMembers = groupSnap.exists && Array.isArray(groupSnap.data()?.payload?.members)
+      ? groupSnap.data().payload.members : [];
+    if (!groupMembers.some(member => String(member.id || "").toUpperCase() === memberId)) {
+      throw new HttpsError("not-found", "यह Member ID Admin के समूह रिकॉर्ड में नहीं मिली।");
+    }
     if (!stateSnap.exists) throw new HttpsError("failed-precondition", "सुरक्षित Ledger अभी initialize नहीं हुआ है। Admin Migration Preview पूरा करें।");
     if (utrLockSnap.exists) throw new HttpsError("already-exists", "यह UTR पहले सत्यापित किया जा चुका है।");
     if (monthLockSnap.exists) throw new HttpsError("already-exists", "इस सदस्य की इस महीने की बचत पहले सत्यापित हो चुकी है।");
