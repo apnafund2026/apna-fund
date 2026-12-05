@@ -189,13 +189,10 @@ exports.finalizeLedgerLoan = onCall({ region: "asia-south1" }, async (request) =
   const loanRef = db.doc("ledgerLoanRequests/" + loanId);
 
   return db.runTransaction(async (tx) => {
-    const loanPre = await loanRef.get();
-    const borrowerUid = loanPre.exists ? String(loanPre.data().borrowerUid || "") : "";
+    const [stateSnap, loanSnap] = await Promise.all([tx.get(stateRef), tx.get(loanRef)]);
+    const borrowerUid = loanSnap.exists ? String(loanSnap.data().borrowerUid || "") : "";
     const memberStatusRef = borrowerUid ? db.doc("memberLoanStatus/" + borrowerUid + "/requests/" + loanId) : null;
-    const [stateSnap, loanSnap, memberStatusSnap] = await Promise.all([
-      tx.get(stateRef), tx.get(loanRef),
-      memberStatusRef ? tx.get(memberStatusRef) : Promise.resolve(null)
-    ]);
+    const memberStatusSnap = memberStatusRef ? await tx.get(memberStatusRef) : null;
     if (!stateSnap.exists) {
       throw new HttpsError("failed-precondition", "Ledger अभी initialize/migrate नहीं हुआ है।");
     }
