@@ -25,8 +25,8 @@ service cloud.firestore {
         && d.verifiedSavingsPaise >= 0
         && d.loanPrincipalOutstandingPaise >= 0
         && d.pendingLoanReservedPaise >= 0
-        && d.loanPrincipalOutstandingPaise + d.pendingLoanReservedPaise
-             <= (d.verifiedSavingsPaise * 70 / 100);
+        && 100 * (d.loanPrincipalOutstandingPaise + d.pendingLoanReservedPaise)
+             <= 70 * d.verifiedSavingsPaise;
     }
     function stateAfter() { return getAfter(statePath()).data; }
     function stateBefore() { return get(statePath()).data; }
@@ -34,7 +34,8 @@ service cloud.firestore {
     match /fundState/{docId} {
       allow read: if docId == "main" && (isAdmin() || isApprovedMember());
       allow create: if false; // Initial migration/seed is deliberately not client-writable.
-      allow update: if docId == "main" && isAdmin()
+      allow update: if docId == "main"
+        && (isAdmin() || (isApprovedMember() && request.resource.data.lastOperationKind == "LOAN_RESERVED"))
         && validState(request.resource.data)
         && request.resource.data.updatedAt == request.time
         && (
@@ -56,6 +57,7 @@ service cloud.firestore {
             request.resource.data.lastOperationKind == "LOAN_RESERVED"
             && existsAfter(/databases/$(database)/documents/ledgerLoanRequests/$(request.resource.data.lastOperationId))
             && getAfter(/databases/$(database)/documents/ledgerLoanRequests/$(request.resource.data.lastOperationId)).data.status == "Pending Approval"
+            && (isAdmin() || getAfter(/databases/$(database)/documents/ledgerLoanRequests/$(request.resource.data.lastOperationId)).data.borrowerUid == request.auth.uid)
             && request.resource.data.pendingLoanReservedPaise
                  == resource.data.pendingLoanReservedPaise
                     + getAfter(/databases/$(database)/documents/ledgerLoanRequests/$(request.resource.data.lastOperationId)).data.amountPaise
