@@ -1,0 +1,216 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() {
+      return signedIn() && request.auth.uid == "s6K2AHjAqvdGRKhQ3ryrz2GPyAC3";
+    }
+    function isApprovedMember() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/members/$(request.auth.uid))
+        && get(/databases/$(database)/documents/members/$(request.auth.uid)).data.approved == true
+        && get(/databases/$(database)/documents/members/$(request.auth.uid)).data.role == "member";
+    }
+    function statePath() {
+      return /databases/$(database)/documents/fundState/main;
+    }
+    function validState(d) {
+      return d.keys().hasAll([
+          "verifiedSavingsPaise", "loanPrincipalOutstandingPaise",
+          "pendingLoanReservedPaise", "lastOperationId", "lastOperationKind"
+        ])
+        && d.verifiedSavingsPaise is int
+        && d.loanPrincipalOutstandingPaise is int
+        && d.pendingLoanReservedPaise is int
+        && d.verifiedSavingsPaise >= 0
+        && d.loanPrincipalOutstandingPaise >= 0
+        && d.pendingLoanReservedPaise >= 0
+        && d.loanPrincipalOutstandingPaise + d.pendingLoanReservedPaise
+             <= (d.verifiedSavingsPaise * 70 / 100);
+    }
+    function stateAfter() { return getAfter(statePath()).data; }
+    function stateBefore() { return get(statePath()).data; }
+
+    match /fundState/{docId} {
+      allow read: if docId == "main" && (isAdmin() || isApprovedMember());
+      allow create: if false; // Initial migration/seed is deliberately not client-writable.
+      allow update: if docId == "main" && isAdmin()
+        && validState(request.resource.data)
+        && request.resource.data.updatedAt == request.time
+        && (
+          // Verify savings: the immutable event and aggregate must be written together.
+          (
+            request.resource.data.lastOperationKind == "SAVINGS_VERIFIED"
+            && existsAfter(/databases/$(database)/documents/savingsLedger/$(request.resource.data.lastOperationId))
+            && getAfter(/databases/$(database)/documents/savingsLedger/$(request.resource.data.lastOperationId)).data.kind == "SAVINGS_VERIFIED"
+            && getAfter(/databases/$(database)/documents/savingsLedger/$(request.resource.data.lastOperationId)).data.amountPaise > 0
+            && request.resource.data.verifiedSavingsPaise
+                 == resource.data.verifiedSavingsPaise
+                    + getAfter(/databases/$(database)/documents/savingsLedger/$(request.resource.data.lastOperationId)).data.amountPaise
+            && request.resource.data.loanPrincipalOutstandingPaise == resource.data.loanPrincipalOutstandingPaise
+            && request.resource.data.pendingLoanReservedPaise == resource.data.pendingLoanReservedPaise
+          )
+          ||
+          // Reserve a pending application before it can be recorded.
+          (
+            request.resource.data.lastOperationKind == "LOAN_RESERVED"
+            && existsAfter(/databases/$(database)/documents/ledgerLoanRequests/$(request.resource.data.lastOperationId))
+            && getAfter(/databases/$(database)/documents/ledgerLoanRequests/$(request.resource.data.lastOperationId)).data.status == "Pending Approval"
+            && request.resource.data.pendingLoanReservedPaise
+                 == resource.data.pendingLoanReservedPaise
+                    + getAfter(/databases/$(database)/documents/ledgerLoanRequests/$(request.resource.data.lastOperationId)).data.amountPaise
+            && request.resource.data.verifiedSavingsPaise == resource.data.verifiedSavingsPaise
+            && request.resource.data.loanPrincipalOutstandingPaise == resource.data.loanPrincipalOutstandingPaise
+          )
+          ||
+          // Reject a pending application and release its reservation.
+          (
+            request.resource.data.lastOperationKind == "LOAN_REJECTED"
+            && existsAfter(/databases/$(database)/documents/ledgerLoanRequests/$(request.resource.data.lastOperationId))
+            && getAfter(/databases/$(database)/documents/ledgerLoanRequests/$(request.resource.data.lastOperationId)).data.status == "Not Approved"
+            && request.resource.data.pendingLoanReservedPaise
+                 == resource.data.pendingLoanReservedPaise
+                    - getAfter(/databases/$(database)/documents/ledgerLoanRequests/$(request.resource.data.lastOperationId)).data.amountPaise
+            && request.resource.data.verifiedSavingsPaise == resource.data.verifiedSavingsPaise
+            && request.resource.data.loanPrincipalOutstandingPaise == resource.data.loanPrincipalOutstandingPaise
+          )
+          ||
+          // Approve: move the same amount from reserved to outstanding.
+          (
+            request.resource.data.lastOperationKind == "LOAN_APPROVED"
+            && existsAfter(/databases/$(database)/documents/ledgerLoanRequests/$(request.resource.data.lastOperationId))
+            && getAfter(/databases/$(database)/documents/ledgerLoanRequests/$(request.resource.data.lastOperationId)).data.status == "Approved"
+            && request.resource.data.pendingLoanReservedPaise
+                 == resource.data.pendingLoanReservedPaise
+                    - getAfter(/databases/$(database)/documents/ledgerLoanRequests/$(request.resource.data.lastOperationId)).data.amountPaise
+            && request.resource.data.loanPrincipalOutstandingPaise
+                 == resource.data.loanPrincipalOutstandingPaise
+                    + getAfter(/databases/$(database)/documents/ledgerLoanRequests/$(request.resource.data.lastOperationId)).data.amountPaise
+            && request.resource.data.verifiedSavingsPaise == resource.data.verifiedSavingsPaise
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /savingsLedger/{entryId} {
+      allow read: if isAdmin() || isApprovedMember();
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(["kind", "amountPaise", "memberId", "createdAt"])
+        && request.resource.data.kind == "SAVINGS_VERIFIED"
+        && request.resource.data.amountPaise is int
+        && request.resource.data.amountPaise > 0
+        && request.resource.data.memberId is string
+        && stateAfter().lastOperationId == entryId
+        && stateAfter().lastOperationKind == "SAVINGS_VERIFIED"
+        && stateAfter().verifiedSavingsPaise
+             == stateBefore().verifiedSavingsPaise + request.resource.data.amountPaise;
+      allow update, delete: if false;
+    }
+
+    match /ledgerLoanRequests/{loanId} {
+      allow read: if isAdmin() || isApprovedMember();
+      allow create: if request.resource.data.keys().hasOnly([
+          "borrowerUid", "borrowerMemberId", "amountPaise", "status", "createdAt"
+        ])
+        && request.resource.data.amountPaise is int
+        && request.resource.data.amountPaise > 0
+        && request.resource.data.status == "Pending Approval"
+        && (
+          isAdmin()
+          || (isApprovedMember()
+            && request.resource.data.borrowerUid == request.auth.uid
+            && request.resource.data.borrowerMemberId
+              == get(/databases/$(database)/documents/members/$(request.auth.uid)).data.memberId)
+        )
+        && stateAfter().lastOperationId == loanId
+        && stateAfter().lastOperationKind == "LOAN_RESERVED"
+        && stateAfter().pendingLoanReservedPaise
+             == stateBefore().pendingLoanReservedPaise + request.resource.data.amountPaise;
+      allow update: if isAdmin()
+        && resource.data.status == "Pending Approval"
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(["status", "finalizedAt", "finalizedBy"])
+        && request.resource.data.finalizedBy == request.auth.uid
+        && request.resource.data.finalizedAt == request.time
+        && (
+          (
+            request.resource.data.status == "Not Approved"
+            && stateAfter().lastOperationId == loanId
+            && stateAfter().lastOperationKind == "LOAN_REJECTED"
+            && stateAfter().pendingLoanReservedPaise
+                 == stateBefore().pendingLoanReservedPaise - resource.data.amountPaise
+            && stateAfter().loanPrincipalOutstandingPaise == stateBefore().loanPrincipalOutstandingPaise
+          )
+          ||
+          (
+            request.resource.data.status == "Approved"
+            && stateAfter().lastOperationId == loanId
+            && stateAfter().lastOperationKind == "LOAN_APPROVED"
+            && stateAfter().pendingLoanReservedPaise
+                 == stateBefore().pendingLoanReservedPaise - resource.data.amountPaise
+            && stateAfter().loanPrincipalOutstandingPaise
+                 == stateBefore().loanPrincipalOutstandingPaise + resource.data.amountPaise
+          )
+        );
+      allow delete: if false;
+    }
+
+    // Legacy application data remains unchanged and cannot approve loans.
+    match /groupData/{docId} {
+      allow read, write: if isAdmin() && docId == "main";
+    }
+    match /members/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid && resource.data.approved == true);
+      allow create, update, delete: if isAdmin();
+    }
+    match /registrationRequests/{memberId} {
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.memberId == memberId
+        && request.resource.data.status == "Pending";
+      allow read, update, delete: if isAdmin();
+    }
+    match /memberAccounts/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow write: if isAdmin();
+    }
+    match /groupSummary/{docId} {
+      allow read: if isAdmin() || (isApprovedMember() && docId == "main");
+      allow write: if isAdmin();
+    }
+    match /publicLoans/{docId} {
+      allow read: if isAdmin() || (isApprovedMember() && docId == "main");
+      allow write: if isAdmin();
+    }
+    match /loanRequests/{loanId} {
+      allow read: if isAdmin() || isApprovedMember();
+      allow create: if (isAdmin() && request.resource.data.status == "Pending Approval") || (
+        isApprovedMember()
+        && request.resource.data.borrowerUid == request.auth.uid
+        && request.resource.data.status == "Pending Approval"
+        && request.resource.data.borrowerMemberId ==
+          get(/databases/$(database)/documents/members/$(request.auth.uid)).data.memberId
+      );
+      allow update: if isAdmin()
+        && resource.data.status == "Pending Approval"
+        && request.resource.data.status == "Not Approved"
+        && request.resource.data.finalizedBy == request.auth.uid
+        && request.resource.data.finalizedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(["status", "finalizedAt", "finalizedBy"]);
+      allow delete: if isAdmin() && resource.data.status == "Pending Approval";
+    }
+    match /memberLoanStatus/{uid}/requests/{loanId} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow create: if isAdmin() || (
+        signedIn() && request.auth.uid == uid && isApprovedMember()
+        && request.resource.data.status == "Pending Approval"
+        && request.resource.data.loanId == loanId
+      );
+      allow update, delete: if isAdmin();
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
