@@ -141,6 +141,25 @@ test("a loan request without its paired fund-state reservation is rejected", asy
   }));
 });
 
+test("a member can read only their own Ledger loan request", async () => {
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    await setDoc(doc(db, "ledgerLoanRequests", "own-loan"), {
+      borrowerUid: MEMBER_UID, borrowerMemberId: "AF001",
+      amountPaise: 10000, status: "Pending Approval"
+    });
+    await setDoc(doc(db, "ledgerLoanRequests", "other-loan"), {
+      borrowerUid: "another-member", borrowerMemberId: "AF002",
+      amountPaise: 20000, status: "Pending Approval"
+    });
+  });
+  const memberDb = env.authenticatedContext(MEMBER_UID).firestore();
+  await assertSucceeds(getDoc(doc(memberDb, "ledgerLoanRequests/own-loan")));
+  await assertFails(getDoc(doc(memberDb, "ledgerLoanRequests/other-loan")));
+  const adminDb = env.authenticatedContext(ADMIN_UID).firestore();
+  await assertSucceeds(getDoc(doc(adminDb, "ledgerLoanRequests/other-loan")));
+});
+
 test("member cannot write the authoritative fund state or savings ledger", async () => {
   const db = env.authenticatedContext(MEMBER_UID).firestore();
   await assertFails(updateDoc(doc(db, "fundState/main"), {
