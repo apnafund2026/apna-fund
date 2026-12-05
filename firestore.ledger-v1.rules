@@ -38,6 +38,10 @@ service cloud.firestore {
         && (isAdmin() || (isApprovedMember() && request.resource.data.lastOperationKind == "LOAN_RESERVED"))
         && validState(request.resource.data)
         && request.resource.data.updatedAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          "verifiedSavingsPaise", "loanPrincipalOutstandingPaise",
+          "pendingLoanReservedPaise", "lastOperationId", "lastOperationKind", "updatedAt"
+        ])
         && (
           // Verify savings: the immutable event and aggregate must be written together.
           (
