@@ -1,6 +1,7 @@
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { initializeApp } = require("firebase-admin/app");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
+const { createHash } = require("node:crypto");
 
 initializeApp();
 const db = getFirestore();
@@ -253,5 +254,51 @@ exports.finalizeLedgerLoan = onCall({ region: "asia-south1" }, async (request) =
     });
 
     return { ok: true, status: decision };
+  });
+});
+
+exports.verifyLedgerSavings = onCall({ region: "asia-south1" }, async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Login जरूरी है।");
+  if (request.auth.uid !== ADMIN_UID) throw new HttpsError("permission-denied", "केवल Admin बचत सत्यापित कर सकता है।");
+  const memberId = String(request.data?.memberId || "").trim().toUpperCase();
+  const month = String(request.data?.month || "");
+  const date = String(request.data?.date || "");
+  const utr = String(request.data?.utr || "").trim().toUpperCase();
+  const amountPaise = Math.round(Number(request.data?.amount) * 100);
+  if (!/^AF[A-Z0-9]{2,12}$/.test(memberId) || !/^\d{4}-\d{2}$/.test(month) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isSafeInteger(amountPaise) ||
+      amountPaise <= 0 || utr.length < 6 || utr.length > 64 || !/^[A-Z0-9-]+$/.test(utr)) {
+    throw new HttpsError("invalid-argument", "सदस्य, महीना, भुगतान तारीख, राशि या UTR सही नहीं है।");
+  }
+  const parsedDate = new Date(date + "T00:00:00Z");
+  if (!Number.isFinite(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date) {
+    throw new HttpsError("invalid-argument", "भुगतान तारीख सही नहीं है।");
+  }
+  const digest = value => createHash("sha256").update(value).digest("hex");
+  const utrLockRef = db.doc("savingsUnique/utr_" + digest(utr));
+  const monthLockRef = db.doc("savingsUnique/member_" + digest(memberId + "|" + month));
+  const stateRef = db.doc("fundState/main");
+  const entryRef = db.collection("savingsLedger").doc();
+  return db.runTransaction(async (tx) => {
+    const [stateSnap, utrLockSnap, monthLockSnap] = await Promise.all([
+      tx.get(stateRef), tx.get(utrLockRef), tx.get(monthLockRef)
+    ]);
+    if (!stateSnap.exists) throw new HttpsError("failed-precondition", "सुरक्षित Ledger अभी initialize नहीं हुआ है। Admin Migration Preview पूरा करें।");
+    if (utrLockSnap.exists) throw new HttpsError("already-exists", "यह UTR पहले सत्यापित किया जा चुका है।");
+    if (monthLockSnap.exists) throw new HttpsError("already-exists", "इस सदस्य की इस महीने की बचत पहले सत्यापित हो चुकी है।");
+    const state = stateSnap.data();
+    const current = state.verifiedSavingsPaise, outstanding = state.loanPrincipalOutstandingPaise, pending = state.pendingLoanReservedPaise;
+    if (![current, outstanding, pending].every(Number.isSafeInteger) || current < 0 || outstanding < 0 || pending < 0) {
+      throw new HttpsError("failed-precondition", "Fund State का हिसाब सही नहीं है।");
+    }
+    const nextVerified = current + amountPaise;
+    if (!Number.isSafeInteger(nextVerified) || 100 * (outstanding + pending) > 70 * nextVerified) {
+      throw new HttpsError("failed-precondition", "Fund State की 70% सीमा का हिसाब सुरक्षित नहीं है।");
+    }
+    tx.create(entryRef, { kind: "SAVINGS_VERIFIED", amountPaise, memberId, month, utr, paymentDate: date, createdAt: FieldValue.serverTimestamp() });
+    tx.create(utrLockRef, { entryId: entryRef.id, createdAt: FieldValue.serverTimestamp() });
+    tx.create(monthLockRef, { entryId: entryRef.id, createdAt: FieldValue.serverTimestamp() });
+    tx.update(stateRef, { verifiedSavingsPaise: nextVerified, lastOperationId: entryRef.id, lastOperationKind: "SAVINGS_VERIFIED", updatedAt: FieldValue.serverTimestamp() });
+    return { ok: true, entryId: entryRef.id, verifiedSavings: nextVerified / 100 };
   });
 });
