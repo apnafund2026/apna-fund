@@ -307,3 +307,61 @@ exports.verifyLedgerSavings = onCall({ region: "asia-south1" }, async (request) 
     return { ok: true, entryId: entryRef.id, verifiedSavings: nextVerified / 100 };
   });
 });
+
+exports.recordLedgerLoanRepayment = onCall({ region: "asia-south1" }, async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Login जरूरी है।");
+  if (request.auth.uid !== ADMIN_UID) throw new HttpsError("permission-denied", "केवल Admin भुगतान दर्ज कर सकता है।");
+  const loanId = String(request.data?.loanId || "").trim();
+  const amountPaise = Math.round(Number(request.data?.amount) * 100);
+  const interestPaise = Math.round(Number(request.data?.interest) * 100);
+  const principalPaise = Math.round(Number(request.data?.principal) * 100);
+  const paymentDate = String(request.data?.paymentDate || "");
+  const closeLoan = request.data?.closeLoan === true;
+  if (!loanId || !Number.isSafeInteger(amountPaise) || amountPaise <= 0 ||
+      !Number.isSafeInteger(interestPaise) || interestPaise < 0 ||
+      !Number.isSafeInteger(principalPaise) || principalPaise < 0 ||
+      interestPaise + principalPaise !== amountPaise ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(paymentDate)) {
+    throw new HttpsError("invalid-argument", "भुगतान राशि का विवरण सही नहीं है।");
+  }
+  const loanRef = db.doc("ledgerLoanRequests/" + loanId);
+  const stateRef = db.doc("fundState/main");
+  const repaymentRef = db.collection("ledgerLoanRepayments").doc();
+  return db.runTransaction(async tx => {
+    const [stateSnap, loanSnap] = await Promise.all([tx.get(stateRef), tx.get(loanRef)]);
+    if (!stateSnap.exists || !loanSnap.exists) throw new HttpsError("not-found", "Ledger Fund या Loan रिकॉर्ड नहीं मिला।");
+    const state = stateSnap.data(), loan = loanSnap.data();
+    if (loan.status !== "Approved") throw new HttpsError("failed-precondition", "केवल Approved Loan पर भुगतान दर्ज होगा।");
+    const original = loan.amountPaise;
+    const principalPaid = Number.isSafeInteger(loan.principalPaidPaise) ? loan.principalPaidPaise : 0;
+    const interestPaid = Number.isSafeInteger(loan.interestPaidPaise) ? loan.interestPaidPaise : 0;
+    const outstanding = original - principalPaid;
+    if (!Number.isSafeInteger(original) || original <= 0 || outstanding < 0 ||
+        principalPaise > outstanding ||
+        !Number.isSafeInteger(state.loanPrincipalOutstandingPaise) ||
+        state.loanPrincipalOutstandingPaise < principalPaise) {
+      throw new HttpsError("failed-precondition", "बकाया मूलधन या Fund State का मिलान नहीं हुआ।");
+    }
+    const nextPrincipalPaid = principalPaid + principalPaise;
+    if (closeLoan && nextPrincipalPaid !== original) {
+      throw new HttpsError("failed-precondition", "पूरा मूलधन चुकाए बिना Loan बंद नहीं हो सकता।");
+    }
+    tx.create(repaymentRef, {
+      loanId, amountPaise, interestPaise, principalPaise, paymentDate,
+      recordedBy: request.auth.uid, createdAt: FieldValue.serverTimestamp()
+    });
+    tx.update(loanRef, {
+      principalPaidPaise: nextPrincipalPaid,
+      interestPaidPaise: interestPaid + interestPaise,
+      status: closeLoan ? "Paid" : "Approved",
+      lastRepaymentId: repaymentRef.id
+    });
+    tx.update(stateRef, {
+      loanPrincipalOutstandingPaise: state.loanPrincipalOutstandingPaise - principalPaise,
+      lastOperationId: repaymentRef.id,
+      lastOperationKind: "LOAN_REPAYMENT",
+      updatedAt: FieldValue.serverTimestamp()
+    });
+    return { ok: true, repaymentId: repaymentRef.id, principalPaidPaise: nextPrincipalPaid };
+  });
+});
