@@ -236,7 +236,9 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
     match /loanRequests/{loanId} {
-      allow read: if isAdmin() || isApprovedMember();
+      // Legacy loan records can contain borrower details. Members may read only
+      // their own record; Admin retains full access for reconciliation.
+      allow read: if isAdmin() || (isApprovedMember() && resource.data.borrowerUid == request.auth.uid);
       allow create: if (isAdmin() && request.resource.data.status == "Pending Approval") || (
         isApprovedMember()
         && request.resource.data.borrowerUid == request.auth.uid
