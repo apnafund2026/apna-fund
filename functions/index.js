@@ -72,6 +72,92 @@ exports.finalizeLoan = onCall({ region: "asia-south1" }, async (request) => {
 });
 
 
+// Ledger V1: create and reserve a loan application atomically.
+exports.createLedgerLoanRequest = onCall({ region: "asia-south1" }, async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Login जरूरी है।");
+  const uid = request.auth.uid;
+  const isAdmin = uid === ADMIN_UID;
+  const amountPaise = Math.round(Number(request.data?.amount) * 100);
+  const date = String(request.data?.date || "");
+  const due = String(request.data?.due || "");
+  const type = String(request.data?.type || "Member Loan");
+  const externalName = String(request.data?.externalName || "").trim();
+  const externalPhone = String(request.data?.externalPhone || "").trim();
+  if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0 ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{4}-\d{2}-\d{2}$/.test(due) ||
+      due <= date) {
+    throw new HttpsError("invalid-argument", "लोन राशि और तारीख सही भरें।");
+  }
+  let borrowerMemberId = "";
+  if (isAdmin && type.startsWith("External")) {
+    if (!externalName || !/^\d{10}$/.test(externalPhone)) {
+      throw new HttpsError("invalid-argument", "बाहरी व्यक्ति का नाम और 10 अंकों का मोबाइल जरूरी है।");
+    }
+    borrowerMemberId = "EXTERNAL";
+  } else {
+    const profileSnap = await db.doc("members/" + uid).get();
+    if (!profileSnap.exists || profileSnap.data().approved !== true ||
+        profileSnap.data().role !== "member") {
+      if (!isAdmin) throw new HttpsError("permission-denied", "मंजूर सदस्य Login जरूरी है।");
+      borrowerMemberId = String(request.data?.borrowerMemberId || "");
+      if (!borrowerMemberId) throw new HttpsError("invalid-argument", "सदस्य चुनें।");
+    } else {
+      borrowerMemberId = String(profileSnap.data().memberId || "");
+    }
+  }
+  if (!isAdmin && type !== "Member Loan") {
+    throw new HttpsError("permission-denied", "सदस्य केवल अपना Member Loan आवेदन कर सकता है।");
+  }
+  const startDate = new Date(date + "T00:00:00Z");
+  const dueDate = new Date(due + "T00:00:00Z");
+  if (!Number.isFinite(startDate.getTime()) || !Number.isFinite(dueDate.getTime())) {
+    throw new HttpsError("invalid-argument", "तारीख सही नहीं है।");
+  }
+  const months = (dueDate.getUTCFullYear() - startDate.getUTCFullYear()) * 12 +
+    dueDate.getUTCMonth() - startDate.getUTCMonth();
+  const anchor = new Date(Date.UTC(startDate.getUTCFullYear(), startDate.getUTCMonth() + months, startDate.getUTCDate()));
+  const plannedMonths = months + (dueDate - anchor) / (new Date(Date.UTC(startDate.getUTCFullYear(), startDate.getUTCMonth() + months + 1, startDate.getUTCDate())) - anchor);
+  const rate = type.startsWith("External") || plannedMonths > 6 ? 3 : 2;
+
+  const stateRef = db.doc("fundState/main");
+  const loanRef = db.collection("ledgerLoanRequests").doc();
+  return db.runTransaction(async (tx) => {
+    const stateSnap = await tx.get(stateRef);
+    if (!stateSnap.exists) throw new HttpsError("failed-precondition", "Ledger अभी initialize/migrate नहीं हुआ है।");
+    const state = stateSnap.data();
+    const verified = state.verifiedSavingsPaise;
+    const outstanding = state.loanPrincipalOutstandingPaise;
+    const pending = state.pendingLoanReservedPaise;
+    if (![verified, outstanding, pending].every(Number.isSafeInteger) ||
+        verified < 0 || outstanding < 0 || pending < 0) {
+      throw new HttpsError("failed-precondition", "Fund State का हिसाब सही नहीं है।");
+    }
+    if (100 * (outstanding + pending + amountPaise) > 70 * verified) {
+      throw new HttpsError("failed-precondition", "70% फंड सीमा के अनुसार उपलब्ध राशि पर्याप्त नहीं है।");
+    }
+    tx.create(loanRef, {
+      borrowerUid: isAdmin ? (request.data?.borrowerUid || "") : uid,
+      borrowerMemberId,
+      amountPaise,
+      status: "Pending Approval",
+      createdAt: FieldValue.serverTimestamp(),
+      date,
+      due,
+      rate,
+      type,
+      externalName: isAdmin ? externalName : "",
+      externalPhone: isAdmin ? externalPhone : ""
+    });
+    tx.update(stateRef, {
+      pendingLoanReservedPaise: pending + amountPaise,
+      lastOperationId: loanRef.id,
+      lastOperationKind: "LOAN_RESERVED",
+      updatedAt: FieldValue.serverTimestamp()
+    });
+    return { ok: true, loanId: loanRef.id, rate };
+  });
+});
+
 // Ledger V1: Admin-only final decision. The request status and aggregate fund
 // state are changed in the same server transaction; the callable never trusts
 // a client-calculated lending limit.
