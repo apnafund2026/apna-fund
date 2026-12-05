@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [safe-member-voting]
+    branches: [safe-member-voting, loan-cap-safe-lock]
 
 jobs:
   syntax-check:
@@ -16,6 +16,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: Install Ledger V1 test dependencies
+        run: npm install
+      - name: Run Ledger V1 Firestore Emulator security tests
+        run: npm run test:ledger
       - name: Check Cloud Function JavaScript syntax
         run: node --check functions/index.js
       - name: Check browser module JavaScript syntax
