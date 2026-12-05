@@ -37,3 +37,10 @@ This review is for the `loan-cap-safe-lock` branch only. Do not merge this branc
 
 ## Safety status
 Loan approval remains disabled until the redesigned rules and transaction flow pass the tests above. No real-money data should be entered during this test phase.
+
+## Additional code audit (2026-12-05)
+- The repository contains `functions/index.js` with an older callable `finalizeLoan` function. It still contains the previous all-member voting checks and reads the legacy `groupData/main` arrays for the 70% calculation.
+- The current `loan-cap-safe-lock` frontend does not call this function; it blocks approval and allows only Admin rejection through Firestore Rules.
+- The existing callable function is not a ready fix: its voting behavior conflicts with the current Admin-only approval rule, and it is not deployed. Deploying Firebase Cloud Functions requires a billing-enabled Firebase plan; this project is being kept on Spark/free, so do not attempt deployment or enable billing.
+- A robust no-billing implementation still needs a redesigned authoritative ledger/counter flow. Savings verification must update the authoritative verified-fund counter through a trusted path too; changing only the loan-approval function would leave the counter untrustworthy.
+- No production files or live Firebase data were changed during this audit.
