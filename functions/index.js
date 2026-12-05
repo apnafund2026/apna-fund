@@ -365,3 +365,38 @@ exports.recordLedgerLoanRepayment = onCall({ region: "asia-south1" }, async (req
     return { ok: true, repaymentId: repaymentRef.id, principalPaidPaise: nextPrincipalPaid };
   });
 });
+
+exports.initializeCleanLedger = onCall({ region: "asia-south1" }, async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Login जरूरी है।");
+  if (request.auth.uid !== ADMIN_UID) throw new HttpsError("permission-denied", "केवल Admin नया Ledger शुरू कर सकता है।");
+  if (request.data?.confirm !== "START_EMPTY_LEDGER") {
+    throw new HttpsError("invalid-argument", "Clean start की स्पष्ट पुष्टि जरूरी है।");
+  }
+  const stateRef = db.doc("fundState/main");
+  const seedRef = db.doc("migrationSeed/main");
+  return db.runTransaction(async tx => {
+    const [stateSnap, seedSnap] = await Promise.all([tx.get(stateRef), tx.get(seedRef)]);
+    if (stateSnap.exists || seedSnap.exists) {
+      throw new HttpsError("already-exists", "Ledger या Migration Seed पहले से मौजूद है। Reset नहीं किया गया।");
+    }
+    const timestamp = FieldValue.serverTimestamp();
+    tx.create(seedRef, {
+      verifiedSavingsPaise: 0,
+      loanPrincipalOutstandingPaise: 0,
+      pendingLoanReservedPaise: 0,
+      legacySavingsCount: 0,
+      legacyLoanCount: 0,
+      createdAt: timestamp,
+      source: "clean-start-admin-confirmed"
+    });
+    tx.create(stateRef, {
+      verifiedSavingsPaise: 0,
+      loanPrincipalOutstandingPaise: 0,
+      pendingLoanReservedPaise: 0,
+      lastOperationId: "initial",
+      lastOperationKind: "MIGRATION_SEED",
+      updatedAt: timestamp
+    });
+    return { ok: true, verifiedSavingsPaise: 0, loanPrincipalOutstandingPaise: 0, pendingLoanReservedPaise: 0 };
+  });
+});
