@@ -89,28 +89,40 @@ exports.createLedgerLoanRequest = onCall({ region: "asia-south1" }, async (reque
     throw new HttpsError("invalid-argument", "लोन राशि और तारीख सही भरें।");
   }
   let borrowerMemberId = "";
+  let borrowerUid = "";
   if (isAdmin && type.startsWith("External")) {
     if (!externalName || !/^\d{10}$/.test(externalPhone)) {
       throw new HttpsError("invalid-argument", "बाहरी व्यक्ति का नाम और 10 अंकों का मोबाइल जरूरी है।");
     }
     borrowerMemberId = "EXTERNAL";
+  } else if (isAdmin) {
+    borrowerMemberId = String(request.data?.borrowerMemberId || "").trim();
+    if (!borrowerMemberId) throw new HttpsError("invalid-argument", "सदस्य चुनें।");
+    const memberQuery = await db.collection("members")
+      .where("memberId", "==", borrowerMemberId)
+      .where("approved", "==", true)
+      .where("role", "==", "member")
+      .limit(2).get();
+    if (memberQuery.size !== 1) {
+      throw new HttpsError("failed-precondition", "इस Member ID का एक सक्रिय और मंजूर सदस्य रिकॉर्ड नहीं मिला।");
+    }
+    borrowerUid = memberQuery.docs[0].id;
   } else {
     const profileSnap = await db.doc("members/" + uid).get();
     if (!profileSnap.exists || profileSnap.data().approved !== true ||
         profileSnap.data().role !== "member") {
-      if (!isAdmin) throw new HttpsError("permission-denied", "मंजूर सदस्य Login जरूरी है।");
-      borrowerMemberId = String(request.data?.borrowerMemberId || "");
-      if (!borrowerMemberId) throw new HttpsError("invalid-argument", "सदस्य चुनें।");
-    } else {
-      borrowerMemberId = String(profileSnap.data().memberId || "");
+      throw new HttpsError("permission-denied", "मंजूर सदस्य Login जरूरी है।");
     }
+    borrowerMemberId = String(profileSnap.data().memberId || "");
+    borrowerUid = uid;
   }
   if (!isAdmin && type !== "Member Loan") {
     throw new HttpsError("permission-denied", "सदस्य केवल अपना Member Loan आवेदन कर सकता है।");
   }
   const startDate = new Date(date + "T00:00:00Z");
   const dueDate = new Date(due + "T00:00:00Z");
-  if (!Number.isFinite(startDate.getTime()) || !Number.isFinite(dueDate.getTime())) {
+  if (!Number.isFinite(startDate.getTime()) || !Number.isFinite(dueDate.getTime()) ||
+      startDate.toISOString().slice(0, 10) !== date || dueDate.toISOString().slice(0, 10) !== due) {
     throw new HttpsError("invalid-argument", "तारीख सही नहीं है।");
   }
   const months = (dueDate.getUTCFullYear() - startDate.getUTCFullYear()) * 12 +
@@ -135,9 +147,9 @@ exports.createLedgerLoanRequest = onCall({ region: "asia-south1" }, async (reque
     if (100 * (outstanding + pending + amountPaise) > 70 * verified) {
       throw new HttpsError("failed-precondition", "70% फंड सीमा के अनुसार उपलब्ध राशि पर्याप्त नहीं है।");
     }
-    const memberStatusRef = !isAdmin ? db.doc("memberLoanStatus/" + uid + "/requests/" + loanRef.id) : null;
+    const memberStatusRef = borrowerUid ? db.doc("memberLoanStatus/" + borrowerUid + "/requests/" + loanRef.id) : null;
     tx.create(loanRef, {
-      borrowerUid: isAdmin ? (request.data?.borrowerUid || "") : uid,
+      borrowerUid,
       borrowerMemberId,
       amountPaise,
       status: "Pending Approval",
