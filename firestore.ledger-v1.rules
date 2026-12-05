@@ -154,6 +154,9 @@ service cloud.firestore {
         && request.resource.data.amountPaise is int
         && request.resource.data.amountPaise > 0
         && request.resource.data.memberId is string
+        && request.resource.data.month is string
+        && request.resource.data.utr is string
+        && request.resource.data.paymentDate is string
         && stateAfter().lastOperationId == entryId
         && stateAfter().lastOperationKind == "SAVINGS_VERIFIED"
         && stateAfter().verifiedSavingsPaise
