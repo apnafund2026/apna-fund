@@ -161,6 +161,21 @@ test("a member can read only their own Ledger loan request", async () => {
 });
 
 
+
+test("members cannot read individual savings ledger entries", async () => {
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    await setDoc(doc(db, "savingsLedger", "private-entry"), {
+      kind: "SAVINGS_VERIFIED", amountPaise: 50000, memberId: "AF002",
+      month: "2026-12", utr: "UTR123456", paymentDate: "2026-12-05"
+    });
+  });
+  const memberDb = env.authenticatedContext(MEMBER_UID).firestore();
+  await assertFails(getDoc(doc(memberDb, "savingsLedger/private-entry")));
+  const adminDb = env.authenticatedContext(ADMIN_UID).firestore();
+  await assertSucceeds(getDoc(doc(adminDb, "savingsLedger/private-entry")));
+});
+
 test("legacy loan records are private to their borrower and Admin", async () => {
   await env.withSecurityRulesDisabled(async context => {
     const db = context.firestore();
