@@ -164,6 +164,11 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    match /ledgerLoanRepayments/{repaymentId} {
+      allow read: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
     match /ledgerLoanRequests/{loanId} {
       allow read: if isAdmin() || (isApprovedMember() && resource.data.borrowerUid == request.auth.uid);
       allow create: if request.resource.data.keys().hasOnly([
