@@ -41,7 +41,7 @@ service cloud.firestore {
 
     match /loanRequests/{loanId} {
       allow read: if isAdmin() || isApprovedMember();
-      allow create: if isAdmin() || (
+      allow create: if (isAdmin() && request.resource.data.status == "Pending Approval") || (
         isApprovedMember()
         && request.resource.data.borrowerUid == request.auth.uid
         && request.resource.data.status == "Pending Approval"
@@ -51,7 +51,7 @@ service cloud.firestore {
       // Only the authenticated Admin may finalize a pending loan. Members cannot change status.
       allow update: if isAdmin()
         && resource.data.status == "Pending Approval"
-        && request.resource.data.status in ["Approved", "Not Approved"]
+        && request.resource.data.status == "Not Approved"
         && request.resource.data.finalizedBy == request.auth.uid
         && request.resource.data.finalizedAt == request.time
         && request.resource.data.diff(resource.data).affectedKeys()
