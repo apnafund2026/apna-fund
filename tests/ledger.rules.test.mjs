@@ -162,6 +162,19 @@ test("a member can read only their own Ledger loan request", async () => {
 
 
 
+
+test("members cannot read Admin loan repayment records", async () => {
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), "ledgerLoanRepayments", "private-repayment"), {
+      loanId: "loan-1", amountPaise: 10000, interestPaise: 2000, principalPaise: 8000
+    });
+  });
+  const memberDb = env.authenticatedContext(MEMBER_UID).firestore();
+  await assertFails(getDoc(doc(memberDb, "ledgerLoanRepayments/private-repayment")));
+  const adminDb = env.authenticatedContext(ADMIN_UID).firestore();
+  await assertSucceeds(getDoc(doc(adminDb, "ledgerLoanRepayments/private-repayment")));
+});
+
 test("members cannot read individual savings ledger entries", async () => {
   await env.withSecurityRulesDisabled(async context => {
     const db = context.firestore();
