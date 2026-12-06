@@ -43,13 +43,25 @@ jobs:
       - name: Add Android platform
         run: npx cap add android
 
-      - name: Build debug APK
-        run: cd android && chmod +x gradlew && ./gradlew assembleDebug
+      - name: Set broad Android compatibility
+        run: |
+          # Capacitor 7 supports Android API 23 (Android 6.0) and newer.
+          # Keep a single universal APK; do not split by CPU architecture.
+          sed -i 's/minSdkVersion = .*/minSdkVersion = 23/' android/variables.gradle
+          grep -n 'minSdkVersion' android/variables.gradle
+
+      - name: Build universal debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          ls -lh app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: apna-fund-android-apk
+          name: apna-fund-android-universal-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
