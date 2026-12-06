@@ -114,3 +114,5 @@ service cloud.firestore {
 // APNA FUND: deployed via tested Firestore rules workflow; no Cloud Functions deployment.
 
 // Deployment workflow validates and deploys the ledger rules from loan-cap-safe-lock.
+
+// Trigger rules-only deployment after passing invitation security validation (2026-12-06).
