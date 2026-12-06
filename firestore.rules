@@ -78,3 +78,4 @@ service cloud.firestore {
     }
   }
 }
+// APNA FUND: deployed via tested Firestore rules workflow; no Cloud Functions deployment.
