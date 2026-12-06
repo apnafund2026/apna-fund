@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - "firestore.rules"
+      - ".github/workflows/firestore-rules-free-deploy.yml"
   workflow_dispatch:
     inputs:
       confirm_rules_deploy:
@@ -26,7 +27,7 @@ jobs:
     if: github.event_name == 'push' || inputs.confirm_rules_deploy == true
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout tested rules and tests from loan-cap-safe-lock
+      - name: Checkout current ledger rules and security tests from loan-cap-safe-lock
         uses: actions/checkout@v4
         with:
           ref: loan-cap-safe-lock
@@ -36,7 +37,7 @@ jobs:
           node-version: 20
       - name: Install test dependencies
         run: npm install
-      - name: Run Firestore Ledger security tests
+      - name: Run Firestore ledger and one-time registration invitation security tests
         run: npm run test:ledger
       - name: Install Firebase CLI
         run: npm install -g firebase-tools
