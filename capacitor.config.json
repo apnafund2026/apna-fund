@@ -1,0 +1,10 @@
+{
+  "appId": "com.apnafund.app",
+  "appName": "APNA FUND",
+  "webDir": "www",
+  "server": {
+    "url": "https://apnafund2026.github.io/apna-fund/",
+    "cleartext": false,
+    "androidScheme": "https"
+  }
+}
