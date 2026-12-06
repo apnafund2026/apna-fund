@@ -7,7 +7,7 @@ import {
   assertFails
 } from "@firebase/rules-unit-testing";
 import {
-  doc, setDoc, updateDoc, runTransaction, serverTimestamp, getDoc, writeBatch
+  doc, collection, setDoc, updateDoc, runTransaction, serverTimestamp, getDoc, getDocs, writeBatch
 } from "firebase/firestore";
 
 const PROJECT_ID = "demo-apna-fund";
@@ -329,8 +329,10 @@ test("registration cannot be created without an invitation code or with a mismat
   }));
 });
 
-test("public invite list and registration request reads remain Admin-only", async () => {
+test("registration requests and invite lists are private; a valid invite code permits only its own lookup", async () => {
   const applicantDb = env.authenticatedContext("test-applicant-004").firestore();
   await assertFails(getDoc(doc(applicantDb, "registrationRequests/AF002")));
-  await assertFails(getDoc(doc(applicantDb, "publicInvites/A1B2C3D4E5F6")));
+  await assertFails(getDocs(collection(applicantDb, "publicInvites")));
+  // Invitation lookup by exact unguessable code is intentionally allowed; listing is not.
+  await assertSucceeds(getDoc(doc(applicantDb, "publicInvites/A1B2C3D4E5F6")));
 });
