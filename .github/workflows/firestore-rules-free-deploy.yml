@@ -1,0 +1,43 @@
+name: APNA FUND - Free Firestore Rules Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_rules_deploy:
+        description: "Confirm deploy of Firestore Security Rules only (no Cloud Functions)"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apna-fund-firestore-rules-deploy
+  cancel-in-progress: false
+
+jobs:
+  validate-and-deploy-rules:
+    if: github.ref == 'refs/heads/loan-cap-safe-lock' && inputs.confirm_rules_deploy == true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout selected branch
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install test dependencies
+        run: npm install
+      - name: Run Firestore Ledger security tests
+        run: npm run test:ledger
+      - name: Install Firebase CLI
+        run: npm install -g firebase-tools
+      - name: Authenticate and deploy Firestore Rules only
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/firebase-sa.json
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_APNA_FUND }}
+        run: |
+          test -n "$FIREBASE_SERVICE_ACCOUNT" || { echo "Missing FIREBASE_SERVICE_ACCOUNT_APNA_FUND repository secret"; exit 1; }
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$GOOGLE_APPLICATION_CREDENTIALS"
+          firebase deploy --project apna-fund --only firestore:rules --non-interactive
