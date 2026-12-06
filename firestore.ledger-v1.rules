@@ -225,11 +225,44 @@ service cloud.firestore {
       allow read: if isAdmin() || (signedIn() && request.auth.uid == uid && resource.data.approved == true);
       allow create, update, delete: if isAdmin();
     }
+    match /publicInvites/{code} {
+      // Only a person holding an issued random code can read its non-personal invitation record.
+      allow get: if code.matches("^[A-F0-9]{12}$") && resource.data.status == "Invited";
+      allow list: if false;
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (
+        signedIn()
+        && resource.data.status == "Invited"
+        && request.resource.data.status == "Pending"
+        && request.resource.data.memberId == resource.data.memberId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "usedAt"])
+        && request.resource.data.usedAt == request.time
+        && existsAfter(/databases/$(database)/documents/registrationRequests/$(resource.data.memberId))
+        && getAfter(/databases/$(database)/documents/registrationRequests/$(resource.data.memberId)).data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/registrationRequests/$(resource.data.memberId)).data.inviteCode == code
+        && getAfter(/databases/$(database)/documents/registrationRequests/$(resource.data.memberId)).data.status == "Pending"
+      );
+    }
     match /registrationRequests/{memberId} {
       allow create: if signedIn()
-        && request.resource.data.uid == request.auth.uid
+        && !exists(/databases/$(database)/documents/registrationRequests/$(memberId))
+        && request.resource.data.keys().hasAll(["memberId", "inviteCode", "uid", "name", "phone", "status", "createdAt"])
+        && request.resource.data.keys().hasOnly(["memberId", "inviteCode", "uid", "name", "phone", "status", "createdAt"])
         && request.resource.data.memberId == memberId
-        && request.resource.data.status == "Pending";
+        && request.resource.data.inviteCode is string
+        && request.resource.data.inviteCode.matches("^[A-F0-9]{12}$")
+        && existsAfter(/databases/$(database)/documents/publicInvites/$(request.resource.data.inviteCode))
+        && getAfter(/databases/$(database)/documents/publicInvites/$(request.resource.data.inviteCode)).data.status == "Pending"
+        && getAfter(/databases/$(database)/documents/publicInvites/$(request.resource.data.inviteCode)).data.memberId == memberId
+        && request.resource.data.uid == request.auth.uid
+        && memberId.matches("^AF[A-Z0-9]{2,12}$")
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 100
+        && request.resource.data.phone is string
+        && request.resource.data.phone.matches("^[0-9]{10}$")
+        && request.resource.data.status == "Pending"
+        && request.resource.data.createdAt == request.time;
       allow read, update, delete: if isAdmin();
     }
     match /memberAccounts/{uid} {
