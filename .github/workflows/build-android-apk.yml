@@ -1,6 +1,9 @@
 name: Build APNA FUND Android APK
 
 on:
+  push:
+    paths:
+      - '.github/workflows/build-android-apk.yml'
   workflow_dispatch:
 
 permissions:
