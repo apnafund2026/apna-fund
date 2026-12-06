@@ -58,6 +58,20 @@ jobs:
           test -s app/build/outputs/apk/debug/app-debug.apk
           ls -lh app/build/outputs/apk/debug/app-debug.apk
 
+      - name: Verify APK package, Android version and signature
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          AAPT=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          test -n "$AAPT"
+          test -n "$APKSIGNER"
+          echo "=== APK package metadata ==="
+          "$AAPT" dump badging "$APK" | head -n 8
+          echo "=== APK signature verification ==="
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          echo "=== APK native libraries ==="
+          unzip -l "$APK" | grep ' lib/' || true
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
