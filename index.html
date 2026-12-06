@@ -146,7 +146,7 @@ window.registerMember=async()=>{
   const inviteSnap=await getDoc(doc(store,'memberInvites',id));
   if(!inviteSnap.exists()){await deleteUser(newUser);newUser=null;await signOut(auth);alert('यह Member ID Admin ने अभी जारी नहीं की है। पहले Admin से Member ID लें।');return;}
   const invite=inviteSnap.data();
-  if(invite.status!=='Invited'||invite.memberId!==id||String(invite.phone||'')!==phone||String(invite.name||'').trim().toLowerCase()!==name.toLowerCase()){
+  if(invite.status!=='Invited'||invite.memberId!==id||String(invite.phone||'')!==phone||String(invite.name||'').trim()!==name){
    await deleteUser(newUser);newUser=null;await signOut(auth);alert('नाम/मोबाइल Admin की सदस्य प्रोफाइल से मेल नहीं खाता या Registration पहले ही बंद है। Admin से जाँच करवाएँ।');return;
   }
   await setDoc(doc(store,'registrationRequests',id),{memberId:id,uid:cred.user.uid,name,phone,status:'Pending',createdAt:serverTimestamp()});
