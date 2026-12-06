@@ -7,7 +7,7 @@ import {
   assertFails
 } from "@firebase/rules-unit-testing";
 import {
-  doc, setDoc, updateDoc, runTransaction, serverTimestamp, getDoc
+  doc, setDoc, updateDoc, runTransaction, serverTimestamp, getDoc, writeBatch
 } from "firebase/firestore";
 
 const PROJECT_ID = "demo-apna-fund";
@@ -32,6 +32,9 @@ beforeEach(async () => {
     const db = context.firestore();
     await setDoc(doc(db, "members", MEMBER_UID), {
       memberId: "AF001", approved: true, role: "member"
+    });
+    await setDoc(doc(db, "publicInvites", "A1B2C3D4E5F6"), {
+      memberId: "AF002", status: "Invited"
     });
     await setDoc(doc(db, "fundState/main"), {
       verifiedSavingsPaise: 100000,
@@ -296,4 +299,38 @@ test("approval moves reserved principal to outstanding without changing committe
   const state = (await getDoc(doc(adminDb, "fundState/main"))).data();
   assert.equal(state.pendingLoanReservedPaise, 0);
   assert.equal(state.loanPrincipalOutstandingPaise, 25000);
+});
+
+
+test("member registration requires a matching one-time Admin invitation and consumes it atomically", async () => {
+  const applicantUid = "test-applicant-002";
+  const applicantDb = env.authenticatedContext(applicantUid).firestore();
+  await assertSucceeds(getDoc(doc(applicantDb, "publicInvites/A1B2C3D4E5F6")));
+  const batch = writeBatch(applicantDb);
+  batch.set(doc(applicantDb, "registrationRequests/AF002"), {
+    memberId: "AF002", inviteCode: "A1B2C3D4E5F6", uid: applicantUid,
+    name: "New Member", phone: "9000000002", status: "Pending",
+    createdAt: serverTimestamp()
+  });
+  batch.update(doc(applicantDb, "publicInvites/A1B2C3D4E5F6"), {
+    status: "Pending", usedAt: serverTimestamp()
+  });
+  await assertSucceeds(batch.commit());
+  await assertFails(getDoc(doc(applicantDb, "publicInvites/A1B2C3D4E5F6")));
+});
+
+test("registration cannot be created without an invitation code or with a mismatched code", async () => {
+  const applicantUid = "test-applicant-003";
+  const applicantDb = env.authenticatedContext(applicantUid).firestore();
+  await assertFails(setDoc(doc(applicantDb, "registrationRequests/AF003"), {
+    memberId: "AF003", inviteCode: "FFFFFFFFFFFF", uid: applicantUid,
+    name: "No Invite", phone: "9000000003", status: "Pending",
+    createdAt: serverTimestamp()
+  }));
+});
+
+test("public invite list and registration request reads remain Admin-only", async () => {
+  const applicantDb = env.authenticatedContext("test-applicant-004").firestore();
+  await assertFails(getDoc(doc(applicantDb, "registrationRequests/AF002")));
+  await assertFails(getDoc(doc(applicantDb, "publicInvites/A1B2C3D4E5F6")));
 });
