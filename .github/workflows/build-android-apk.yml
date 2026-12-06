@@ -4,6 +4,9 @@ on:
   push:
     paths:
       - '.github/workflows/build-android-apk.yml'
+      - 'index.html'
+      - 'manifest.webmanifest'
+      - 'sw.js'
   workflow_dispatch:
 
 permissions:
