@@ -1,6 +1,11 @@
 name: APNA FUND - Free Firestore Rules Deploy
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - "firestore.rules"
   workflow_dispatch:
     inputs:
       confirm_rules_deploy:
@@ -18,10 +23,10 @@ concurrency:
 
 jobs:
   validate-and-deploy-rules:
-    if: inputs.confirm_rules_deploy == true
+    if: github.event_name == 'push' || inputs.confirm_rules_deploy == true
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout rules and tests from loan-cap-safe-lock
+      - name: Checkout tested rules and tests from loan-cap-safe-lock
         uses: actions/checkout@v4
         with:
           ref: loan-cap-safe-lock
