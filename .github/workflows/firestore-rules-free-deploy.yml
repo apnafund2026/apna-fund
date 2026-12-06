@@ -18,11 +18,13 @@ concurrency:
 
 jobs:
   validate-and-deploy-rules:
-    if: github.ref == 'refs/heads/loan-cap-safe-lock' && inputs.confirm_rules_deploy == true
+    if: inputs.confirm_rules_deploy == true
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout selected branch
+      - name: Checkout rules and tests from loan-cap-safe-lock
         uses: actions/checkout@v4
+        with:
+          ref: loan-cap-safe-lock
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
