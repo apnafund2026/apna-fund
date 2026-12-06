@@ -27,6 +27,13 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Prepare web assets
+        run: |
+          mkdir -p www
+          cp index.html www/index.html
+          cp manifest.webmanifest www/manifest.webmanifest
+          cp sw.js www/sw.js
+
       - name: Install Capacitor
         run: npm install --no-save @capacitor/core@7.4.3 @capacitor/cli@7.4.3 @capacitor/android@7.4.3
 
