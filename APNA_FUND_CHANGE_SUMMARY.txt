@@ -1,0 +1,23 @@
+APNA FUND – CHANGE SUMMARY (2026-12-07)
+
+Implemented in source preview:
+- Member-submitted Savings / Loan Repayment payment requests with UTR and actual transfer date.
+- Admin verification of member-submitted payment requests.
+- Member loan application submission and Admin import into the main loan ledger.
+- One immutable vote per approved member per loan; Admin finalization requires unanimous Approve.
+- Member-facing proposed agreement and recorded acknowledgement.
+- Admin view of agreement acknowledgements.
+- Interest income ledger and additional principal / interest reporting.
+- External loan agreement reference requirement and member-facing external loan summary.
+- Firestore rules and emulator test suite added.
+- Android build workflow copies PWA icons; service-worker cache version bumped.
+
+Not implemented / not yet verified:
+- Firebase rules have not been deployed.
+- Firestore emulator tests have not been executed in this environment.
+- No new APK has been built or installed/tested.
+- Phone OTP, scheduled background notifications, and secure proof-file upload are not included.
+- Agreement acknowledgement is not a certified e-signature.
+- Existing legacy repayments without dated principal/interest splits remain approximate.
+
+Do not use for real-money transactions until the rules tests pass, rules are deployed, multi-user tests pass, and legal/banking checks are complete.

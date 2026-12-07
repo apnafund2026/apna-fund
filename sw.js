@@ -1,4 +1,4 @@
-const CACHE = 'apna-fund-pwa-v2';
+const CACHE = 'apna-fund-pwa-v3';
 const CORE = ['./', './index.html', './manifest.webmanifest'];
 
 self.addEventListener('install', event => {

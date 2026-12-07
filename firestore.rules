@@ -73,18 +73,28 @@ service cloud.firestore {
     }
 
     match /loanRequests/{loanId} {
-      allow read: if isAdmin() || (isApprovedMember() && resource.data.borrowerUid == request.auth.uid);
+      allow read: if isAdmin() || isApprovedMember();
       allow create: if (isAdmin() && request.resource.data.status == "Pending Approval") || (
         isApprovedMember()
+        && loanId.matches("^mreq_[0-9]{10,20}$")
+        && request.resource.data.loanId == loanId
+        && request.resource.data.keys().hasAll(["loanId","borrowerUid","borrowerMemberId","amount","rate","date","due","purpose","status","createdAt"])
+        && request.resource.data.keys().hasOnly(["loanId","borrowerUid","borrowerMemberId","amount","rate","date","due","purpose","status","createdAt"])
         && request.resource.data.borrowerUid == request.auth.uid
         && request.resource.data.status == "Pending Approval"
         && request.resource.data.borrowerMemberId ==
           get(/databases/$(database)/documents/members/$(request.auth.uid)).data.memberId
+        && request.resource.data.amount is number
+        && request.resource.data.amount > 0
+        && request.resource.data.rate == 2
+        && request.resource.data.due is string
+        && request.resource.data.purpose is string
+        && request.resource.data.createdAt == request.time
       );
       // Only the authenticated Admin may finalize a pending loan. Members cannot change status.
       allow update: if isAdmin()
         && resource.data.status == "Pending Approval"
-        && request.resource.data.status == "Not Approved"
+        && request.resource.data.status in ["Approved", "Not Approved"]
         && request.resource.data.finalizedBy == request.auth.uid
         && request.resource.data.finalizedAt == request.time
         && request.resource.data.diff(resource.data).affectedKeys()
@@ -104,6 +114,68 @@ service cloud.firestore {
         && request.resource.data.loanId == loanId
       );
       allow update, delete: if isAdmin();
+    }
+
+
+
+    match /loanVotes/{loanId}/votes/{uid} {
+      allow read: if isAdmin() || (isApprovedMember() && request.auth.uid == uid);
+      allow create: if isApprovedMember()
+        && request.auth.uid == uid
+        && !exists(/databases/$(database)/documents/loanVotes/$(loanId)/votes/$(uid))
+        && request.resource.data.keys().hasOnly(["loanId","uid","memberId","vote","votedAt"])
+        && request.resource.data.loanId == loanId
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.memberId == get(/databases/$(database)/documents/members/$(request.auth.uid)).data.memberId
+        && request.resource.data.vote in ["Approve","Not Approve"]
+        && request.resource.data.votedAt == request.time
+        && exists(/databases/$(database)/documents/loanRequests/$(loanId))
+        && get(/databases/$(database)/documents/loanRequests/$(loanId)).data.status == "Pending Approval";
+      allow update, delete: if isAdmin();
+    }
+
+    match /paymentRequests/{requestId} {
+      allow create: if isApprovedMember()
+        && !exists(/databases/$(database)/documents/paymentRequests/$(requestId))
+        && requestId.matches("^utr_[A-Z0-9]{8,32}$")
+        && requestId == "utr_" + request.resource.data.utr
+        && request.resource.data.keys().hasAll(["memberUid","memberId","type","amount","date","utr","month","loanId","status","createdAt"])
+        && request.resource.data.keys().hasOnly(["memberUid","memberId","type","amount","date","utr","month","loanId","status","createdAt"])
+        && request.resource.data.memberUid == request.auth.uid
+        && request.resource.data.memberId == get(/databases/$(database)/documents/members/$(request.auth.uid)).data.memberId
+        && request.resource.data.utr is string
+        && request.resource.data.utr.matches("^[A-Z0-9]{8,32}$")
+        && request.resource.data.amount is number
+        && request.resource.data.amount > 0
+        && request.resource.data.date is string
+        && request.resource.data.date.matches("^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+        && request.resource.data.month is string
+        && request.resource.data.type in ["Savings","LoanRepayment"]
+        && request.resource.data.status == "Pending"
+        && request.resource.data.createdAt == request.time
+        && (request.resource.data.type == "Savings"
+          ? request.resource.data.month.matches("^[0-9]{4}-[0-9]{2}$")
+          : request.resource.data.loanId is string);
+      allow read: if isAdmin() || (isApprovedMember() && resource.data.memberUid == request.auth.uid);
+      allow update: if isAdmin()
+        && resource.data.status == "Pending"
+        && request.resource.data.status in ["Verified","Rejected"]
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status","verifiedAt","verifiedBy"])
+        && request.resource.data.verifiedAt == request.time
+        && request.resource.data.verifiedBy == request.auth.uid;
+      allow delete: if isAdmin() && resource.data.status == "Pending";
+    }
+    match /agreementAcceptances/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow create, update: if isApprovedMember()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(["uid","memberId","version","accepted","acceptedAt"])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.memberId == get(/databases/$(database)/documents/members/$(request.auth.uid)).data.memberId
+        && request.resource.data.accepted == true
+        && request.resource.data.version is string
+        && request.resource.data.acceptedAt == request.time;
+      allow delete: if isAdmin();
     }
 
     match /{document=**} {

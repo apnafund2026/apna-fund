@@ -1,0 +1,121 @@
+import { before, after, beforeEach, test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  initializeTestEnvironment,
+  assertFails,
+  assertSucceeds
+} from "@firebase/rules-unit-testing";
+import {
+  doc, setDoc, getDoc, updateDoc, serverTimestamp
+} from "firebase/firestore";
+import fs from "node:fs";
+
+const PROJECT_ID = "demo-apna-fund";
+const ADMIN_UID = "s6K2AHjAqvdGRKhQ3ryrz2GPyAC3";
+const MEMBER_UID = "member-uid-001";
+const OTHER_UID = "member-uid-002";
+let env;
+
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: { rules: fs.readFileSync("firestore.rules", "utf8") }
+  });
+});
+
+after(async () => { await env.cleanup(); });
+
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async ctx => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, "members", MEMBER_UID), {
+      memberId: "AF001", name: "Member One", phone: "9000000001",
+      approved: true, role: "member"
+    });
+    await setDoc(doc(db, "members", OTHER_UID), {
+      memberId: "AF002", name: "Member Two", phone: "9000000002",
+      approved: true, role: "member"
+    });
+  });
+});
+
+test("member can submit own Savings payment; another member cannot read it", async () => {
+  const db = env.authenticatedContext(MEMBER_UID).firestore();
+  const payment = {
+    memberUid: MEMBER_UID, memberId: "AF001", type: "Savings",
+    amount: 1000, date: "2026-12-05", utr: "ABCD12345678",
+    month: "2026-12", loanId: "", status: "Pending",
+    createdAt: serverTimestamp()
+  };
+  await assertSucceeds(setDoc(doc(db, "paymentRequests", "utr_ABCD12345678"), payment));
+  await assertSucceeds(getDoc(doc(db, "paymentRequests", "utr_ABCD12345678")));
+  const otherDb = env.authenticatedContext(OTHER_UID).firestore();
+  await assertFails(getDoc(doc(otherDb, "paymentRequests", "utr_ABCD12345678")));
+});
+
+test("member cannot verify or alter a submitted payment", async () => {
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), "paymentRequests", "utr_ABCD12345678"), {
+      memberUid: MEMBER_UID, memberId: "AF001", type: "Savings",
+      amount: 1000, date: "2026-12-05", utr: "ABCD12345678",
+      month: "2026-12", loanId: "", status: "Pending",
+      createdAt: new Date()
+    });
+  });
+  const db = env.authenticatedContext(MEMBER_UID).firestore();
+  await assertFails(updateDoc(doc(db, "paymentRequests", "utr_ABCD12345678"), {
+    status: "Verified", verifiedBy: MEMBER_UID, verifiedAt: serverTimestamp()
+  }));
+});
+
+test("member can record own agreement acceptance only", async () => {
+  const db = env.authenticatedContext(MEMBER_UID).firestore();
+  await assertSucceeds(setDoc(doc(db, "agreementAcceptances", MEMBER_UID), {
+    uid: MEMBER_UID, memberId: "AF001", version: "2026-12-07-v1",
+    accepted: true, acceptedAt: serverTimestamp()
+  }));
+  const otherDb = env.authenticatedContext(OTHER_UID).firestore();
+  await assertFails(setDoc(doc(otherDb, "agreementAcceptances", MEMBER_UID), {
+    uid: MEMBER_UID, memberId: "AF001", version: "2026-12-07-v1",
+    accepted: true, acceptedAt: serverTimestamp()
+  }));
+});
+
+test("member loan request and one immutable vote are accepted", async () => {
+  const db = env.authenticatedContext(MEMBER_UID).firestore();
+  const loanId = "mreq_1765000000000";
+  await assertSucceeds(setDoc(doc(db, "loanRequests", loanId), {
+    loanId, borrowerUid: MEMBER_UID, borrowerMemberId: "AF001",
+    amount: 5000, rate: 2, date: "2026-12-07", due: "2027-06-07",
+    purpose: "Emergency", status: "Pending Approval",
+    createdAt: serverTimestamp()
+  }));
+  await assertSucceeds(setDoc(doc(db, "loanVotes", loanId, "votes", MEMBER_UID), {
+    loanId, uid: MEMBER_UID, memberId: "AF001",
+    vote: "Approve", votedAt: serverTimestamp()
+  }));
+  await assertFails(setDoc(doc(db, "loanVotes", loanId, "votes", MEMBER_UID), {
+    loanId, uid: MEMBER_UID, memberId: "AF001",
+    vote: "Not Approve", votedAt: serverTimestamp()
+  }));
+});
+
+test("non-admin cannot access the private group master record", async () => {
+  const db = env.authenticatedContext(MEMBER_UID).firestore();
+  await assertFails(getDoc(doc(db, "groupData", "main")));
+});
+
+test("Admin can finalize a pending loan request", async () => {
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), "loanRequests", "mreq_1765000000000"), {
+      loanId: "mreq_1765000000000", borrowerUid: MEMBER_UID,
+      borrowerMemberId: "AF001", amount: 5000, rate: 2,
+      due: "2027-06-07", status: "Pending Approval"
+    });
+  });
+  const db = env.authenticatedContext(ADMIN_UID).firestore();
+  await assertSucceeds(updateDoc(doc(db, "loanRequests", "mreq_1765000000000"), {
+    status: "Approved", finalizedBy: ADMIN_UID, finalizedAt: serverTimestamp()
+  }));
+});
