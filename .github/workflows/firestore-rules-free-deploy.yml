@@ -1,16 +1,18 @@
-name: APNA FUND - Free Firestore Rules Deploy
+name: APNA FUND - Firestore Rules Validation and Deploy
 
 on:
-  push:
-    branches:
-      - main
+  pull_request:
+    branches: [main]
     paths:
       - "firestore.rules"
+      - "tests/**"
+      - "package.json"
+      - "firebase.rules-test.json"
       - ".github/workflows/firestore-rules-free-deploy.yml"
   workflow_dispatch:
     inputs:
       confirm_rules_deploy:
-        description: "Confirm deploy of Firestore Security Rules only (no Cloud Functions)"
+        description: "Confirm deployment of Firestore Security Rules only"
         required: true
         type: boolean
         default: false
@@ -19,26 +21,33 @@ permissions:
   contents: read
 
 concurrency:
-  group: apna-fund-firestore-rules-deploy
+  group: apna-fund-firestore-rules
   cancel-in-progress: false
 
 jobs:
-  validate-and-deploy-rules:
-    if: github.event_name == 'push' || inputs.confirm_rules_deploy == true
+  validate:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout current ledger rules and security tests from loan-cap-safe-lock
+      - name: Checkout proposed changes
         uses: actions/checkout@v4
-        with:
-          ref: loan-cap-safe-lock
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Install test dependencies
+      - name: Install dependencies
         run: npm install
-      - name: Run Firestore ledger and one-time registration invitation security tests
-        run: npm run test:ledger
+      - name: Run Firestore Security Rules tests
+        run: npm run test:rules
+
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && inputs.confirm_rules_deploy == true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
       - name: Install Firebase CLI
         run: npm install -g firebase-tools
       - name: Authenticate and deploy Firestore Rules only
