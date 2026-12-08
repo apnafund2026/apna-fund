@@ -16,7 +16,7 @@ service cloud.firestore {
       allow read, write: if isAdmin() && docId == "main";
     }
     match /members/{uid} {
-      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid && resource.data.approved == true);
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
       allow create, update, delete: if isAdmin();
     }
     match /publicInvites/{code} {
