@@ -38,7 +38,7 @@ jobs:
       - name: Install dependencies
         run: npm install
       - name: Run Firestore Security Rules tests
-        run: npm run test:rules
+        run: npm run test:rules && npm run test:loan
 
   deploy:
     if: github.event_name == 'workflow_dispatch' && inputs.confirm_rules_deploy == true
