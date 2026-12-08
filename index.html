@@ -433,7 +433,11 @@ window.apnaFinalizeLoanVote=async(loanId,status)=>{
   if(!requestSnap.exists())return {ok:false,message:'Loan Request Firebase में नहीं मिली। Admin पहले Sync करें।'};
   if(requestSnap.data().status!=='Pending Approval')return {ok:false,message:'यह Loan Request पहले ही Finalize हो चुकी है।'};
   if(status==='Approved'){
-   const local=window.getApnaFundDb(),profiles=await getDocs(collection(store,'members'));
+   const local=window.getApnaFundDb(),localLoan=(local.loans||[]).find(x=>String(x.id)===String(loanId));
+   if(!localLoan||localLoan.status!=='Pending Approval'||Number(localLoan.amount)!==Number(requestSnap.data().amount)||String(localLoan.member)!==String(requestSnap.data().borrowerMemberId))return {ok:false,message:'Local और Firebase Loan Request का मिलान नहीं हुआ।'};
+   const cap=window.loanCapStatus(localLoan.id);
+   if(Number(localLoan.amount)>cap.available+0.005)return {ok:false,message:'70% Fund Limit पार हो रही है। उपलब्ध सीमा: ₹'+cap.available};
+   const profiles=await getDocs(collection(store,'members'));
    const approved=profiles.docs.filter(d=>d.data().approved===true&&d.data().role==='member'&&(local.members.find(m=>m.id===d.data().memberId)?.status||'Active')==='Active');
    const activeIds=local.members.filter(m=>(m.status||'Active')==='Active').map(m=>m.id);
    if(approved.length!==activeIds.length)return {ok:false,message:'सभी सक्रिय सदस्यों का Member Registration और Approval पूरा होना जरूरी है।'};
