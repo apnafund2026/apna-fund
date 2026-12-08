@@ -52,7 +52,7 @@ test("Not Approved and Pending Approval loans do not accrue debt or interest", (
 });
 test("Approved loan accrues 2% for first six months and 3% from month seven", () => {
   const c = sandbox.loanCalc({status:"Approved", amount:1000, date:"2026-01-01"}, "2026-08-01");
-  assert.ok(Math.abs(c.interest - 150) < 0.001, "six months at 2% plus one month at 3%");
+  assert.ok(Math.abs(c.interest - (1000*0.02*181/30 + 1000*0.03*31/30)) < 0.001, "daily simple interest: six calendar months at 2%, then 3%");
   assert.equal(c.principal,1000);
 });
 test("70% cap reserves pending applications and counts approved principal once", () => {
