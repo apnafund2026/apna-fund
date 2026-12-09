@@ -426,6 +426,44 @@ window.apnaFirebaseLogin = async () => {
     const snap = await getDoc(groupRef);
     if (snap.exists() && snap.data().payload) {
       const cloud = snap.data().payload;
+      const localRaw = localStorage.getItem('apnaFundDemoV2');
+      const local = localRaw ? JSON.parse(localRaw) : null;
+      const hasLocalRecords = !!local && (
+        ['members','savings','loans','externalLoans','audit'].some(k => Array.isArray(local[k]) && local[k].length > 0) ||
+        !!(local.settings && (
+          (local.settings.name && local.settings.name !== 'APNA FUND') ||
+          Number(local.settings.monthly ?? 1000) !== 1000 ||
+          Number(local.settings.dueDay ?? 5) !== 5 ||
+          Number(local.settings.rate ?? 2) !== 2
+        ))
+      );
+      if (hasLocalRecords && stableCloudJSON(local) !== stableCloudJSON(cloud)) {
+        const backup = new Blob([JSON.stringify({
+          backupType:'APNA FUND before cloud conflict resolution',
+          createdAt:new Date().toISOString(),
+          localPayload:local
+        }, null, 2)], {type:'application/json'});
+        const backupUrl = URL.createObjectURL(backup);
+        const backupLink = document.createElement('a');
+        backupLink.href = backupUrl;
+        backupLink.download = 'APNA_FUND_LOCAL_BEFORE_CLOUD_RESTORE.json';
+        document.body.appendChild(backupLink);
+        backupLink.click();
+        backupLink.remove();
+        setTimeout(() => URL.revokeObjectURL(backupUrl), 30000);
+        const backupConfirmed = confirm('इस डिवाइस और Cloud का डेटा अलग है। पहले लोकल डेटा का Backup डाउनलोड किया गया है। क्या आपने Backup फ़ाइल सुरक्षित सेव कर ली है?\n\nBackup सेव न हुआ हो तो Cancel दबाएँ।');
+        if (!backupConfirmed) {
+          await signOut(auth);
+          alert('Login रोका गया। लोकल और Cloud डेटा में कोई बदलाव नहीं किया गया।');
+          return;
+        }
+        const restoreConfirmed = confirm('क्या अब Cloud वाला डेटा इस डिवाइस पर लोड करना चाहते हैं? इससे केवल इस डिवाइस का वर्तमान डेटा बदलेगा; Cloud डेटा नहीं बदलेगा।');
+        if (!restoreConfirmed) {
+          await signOut(auth);
+          alert('Login रोका गया। लोकल और Cloud डेटा सुरक्षित रखे गए हैं।');
+          return;
+        }
+      }
       localStorage.setItem('apnaFundDemoV2', JSON.stringify(cloud));
       if (typeof window.load === 'function') window.load();
     } else {
