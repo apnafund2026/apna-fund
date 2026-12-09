@@ -501,7 +501,7 @@ window.apnaSafeAadhaarMigration = async () => {
   const legacyRaw=localStorage.getItem('apnaFundDemoV1');
   let legacyPayload=null;
   if(legacyRaw){try{legacyPayload=JSON.parse(legacyRaw)}catch(e){throw new Error('पुराना लोकल रिकॉर्ड पढ़ा नहीं जा सका। कोई बदलाव नहीं किया गया।')}}
-  const countAadhaar=payload=>(payload&&Array.isArray(payload.members)?payload.members:[]).filter(m=>String(m.idType||'').startsWith('Aadhaar')&&String(m.idLast||'').replace(/\\D/g,'').length>4).length;
+  const countAadhaar=payload=>(payload&&Array.isArray(payload.members)?payload.members:[]).filter(m=>String(m.idType||'').startsWith('Aadhaar')&&String(m.idLast||'').replace(/\D/g,'').length>4).length;
   const cloudCount=countAadhaar(originalCloud), legacyCount=countAadhaar(legacyPayload);
   if(cloudCount+legacyCount===0){say('जाँच पूरी: पुराने रिकॉर्ड में 4 से अधिक Aadhaar अंक नहीं मिले। कोई डेटा नहीं बदला।');return true}
   const backup={backupType:'APNA FUND pre-migration backup',createdAt:new Date().toISOString(),cloudPayload:originalCloud,localPayload,legacyLocalPayload:legacyPayload};
@@ -510,7 +510,7 @@ window.apnaSafeAadhaarMigration = async () => {
   a.href=url;a.download='APNA_FUND_BEFORE_AADHAAR_MIGRATION_'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';
   document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
   if(!confirm('पूरा Backup डाउनलोड शुरू किया गया है। इसमें पुराना संवेदनशील डेटा है—इसे सुरक्षित रखें। क्या आपने Backup फ़ाइल सेव कर ली है? पुष्टि के बिना Aadhaar डेटा नहीं बदलेगा।')){say('Backup सेव होने की पुष्टि नहीं मिली। कोई बदलाव नहीं किया गया।','warn');return false}
-  const sanitize=source=>{const copy=JSON.parse(JSON.stringify(source));let changed=0;if(copy&&Array.isArray(copy.members))for(const m of copy.members){if(String(m.idType||'').startsWith('Aadhaar')){const digits=String(m.idLast||'').replace(/\\D/g,'');if(digits.length>4){m.idLast=digits.slice(-4);changed++}}}return {copy,changed}};
+  const sanitize=source=>{const copy=JSON.parse(JSON.stringify(source));let changed=0;if(copy&&Array.isArray(copy.members))for(const m of copy.members){if(String(m.idType||'').startsWith('Aadhaar')){const digits=String(m.idLast||'').replace(/\D/g,'');if(digits.length>4){m.idLast=digits.slice(-4);changed++}}}return {copy,changed}};
   const cloudResult=sanitize(originalCloud),legacyResult=sanitize(legacyPayload);
   if(!cloudResult.changed&&!legacyResult.changed){say('Backup बन गया। पुराने Aadhaar अंक बदलने की जरूरत नहीं मिली।');return true}
   say('सुरक्षित अपडेट हो रहा है...','warn');
