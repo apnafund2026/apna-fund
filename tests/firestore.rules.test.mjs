@@ -82,22 +82,28 @@ test("member can record own agreement acceptance only", async () => {
   }));
 });
 
-test("member loan request and one immutable vote are accepted", async () => {
-  const db = env.authenticatedContext(MEMBER_UID).firestore();
+test("member can submit and read only their own loan application; voting is disabled", async () => {
   const loanId = "mreq_1765000000000";
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), "loanRequests", "mreq_1765000000001"), {
+      loanId: "mreq_1765000000001", borrowerUid: OTHER_UID,
+      borrowerMemberId: "AF002", amount: 3000, rate: 2,
+      due: "2027-06-07", purpose: "Private purpose",
+      status: "Pending Approval"
+    });
+  });
+  const db = env.authenticatedContext(MEMBER_UID).firestore();
   await assertSucceeds(setDoc(doc(db, "loanRequests", loanId), {
     loanId, borrowerUid: MEMBER_UID, borrowerMemberId: "AF001",
     amount: 5000, rate: 2, date: "2026-12-07", due: "2027-06-07",
     purpose: "Emergency", status: "Pending Approval",
     createdAt: serverTimestamp()
   }));
-  await assertSucceeds(setDoc(doc(db, "loanVotes", loanId, "votes", MEMBER_UID), {
-    loanId, uid: MEMBER_UID, memberId: "AF001",
-    vote: "Approve", votedAt: serverTimestamp()
-  }));
+  await assertSucceeds(getDoc(doc(db, "loanRequests", loanId)));
+  await assertFails(getDoc(doc(db, "loanRequests", "mreq_1765000000001")));
   await assertFails(setDoc(doc(db, "loanVotes", loanId, "votes", MEMBER_UID), {
     loanId, uid: MEMBER_UID, memberId: "AF001",
-    vote: "Not Approve", votedAt: serverTimestamp()
+    vote: "Approve", votedAt: serverTimestamp()
   }));
 });
 
