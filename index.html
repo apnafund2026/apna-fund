@@ -20,7 +20,7 @@
 <section id="payments" class="tab hidden"><div class="panel"><h3>Member द्वारा भेजे गए भुगतान</h3><p class="muted">UTR और बैंक स्टेटमेंट मिलाने के बाद ही Verify करें।</p><button class="btn small secondary" onclick="loadPaymentRequests()">Refresh Payment Requests</button><div id="memberPaymentRequests"></div></div><div class="panel"><h3>Admin द्वारा दर्ज बचत</h3><div id="verifyTable"></div></div></section>
 <section id="reports" class="tab hidden"><div class="panel"><h3>ग्रुप रिपोर्ट</h3><div id="reportBox"></div><div class="actions" style="margin-top:12px"><button class="btn" onclick="exportData()">JSON Backup डाउनलोड</button><button class="btn secondary" onclick="exportCSV()">CSV रिपोर्ट डाउनलोड</button></div></div></section>
 <section id="agreement" class="tab hidden"><div class="panel"><h3>APNA FUND – प्रस्तावित नियमावली</h3><p class="muted">यह प्रारूप है, कानूनी रूप से जाँचा हुआ अनुबंध नहीं। हस्ताक्षर/लोन देने से पहले स्थानीय वकील से जाँच कराएँ।</p><ol style="font-size:13px;line-height:1.8;padding-left:20px"><li>प्रस्तावित सदस्य संख्या 10 और मासिक बचत ₹1,000 प्रति सदस्य होगी।</li><li>प्रत्येक सदस्य को हर महीने की 5 तारीख तक ₹1,000 मासिक बचत SBI समूह बैंक खाते में ट्रांसफर करनी होगी।</li><li>सदस्य भुगतान करने के बाद उसी वास्तविक बैंक ट्रांसफर तारीख के अनुसार APNA FUND में Payment Entry करेगा और हर महीने की 5 तारीख तक UTR/Transaction Reference तथा बैंक स्टेटमेंट या ट्रांजैक्शन रसीद का प्रमाण जमा करेगा।</li><li>Admin बैंक खाते/स्टेटमेंट में राशि और UTR का मिलान करके ही भुगतान को Verified करेगा। बैंक में क्रेडिट की पुष्टि से पहले राशि Group Fund या Verified Savings में नहीं जोड़ी जाएगी।</li><li>5 तारीख के बाद किया गया भुगतान Late Payment के रूप में दर्ज होगा; वास्तविक ट्रांसफर तारीख ही रिकॉर्ड में रखी जाएगी।</li><li>सदस्य लोन केवल लिखित आवेदन, 70% Verified Fund सीमा और Admin की मंजूरी के बाद मिलेगा। Loan मंजूर या अस्वीकृत करने का अधिकार केवल Admin के पास होगा; सदस्य Voting नहीं होगी।</li><li>प्रस्तावित दर पहले 6 महीने 2% प्रतिमाह और 6 महीने से अधिक अवधि होने पर 3% प्रतिमाह साधारण ब्याज है; लागू करने से पहले सभी सदस्यों की लिखित सहमति और कानूनी जाँच जरूरी है।</li><li>विलंब/डिफॉल्ट की दर स्वतः लागू नहीं होगी; कोई भी शुल्क कानून, उचित प्रक्रिया और हस्ताक्षरित समझौते के अधीन होगा।</li><li>बाहरी व्यक्ति को लोन तभी विचार किया जाएगा जब समूह की कानूनी पात्रता और आवश्यक लाइसेंस स्पष्ट हों।</li><li>किसी सदस्य को धमकी, दबाव या गैरकानूनी वसूली नहीं की जाएगी। विवाद कानून के अनुसार सुलझेंगे।</li><li>हर सदस्य को अपना निजी लेजर और सभी सदस्यों को समूह का कुल वित्तीय सारांश देखने का अधिकार होगा।</li><li>रिकॉर्ड में सुधार का कारण और पुरानी एंट्री का इतिहास सुरक्षित रखा जाएगा।</li></ol><button class="btn secondary" onclick="print()">नियमावली प्रिंट करें</button><div class="panel"><div class="row"><h3>Member Agreement Acceptance</h3><button class="btn small secondary" onclick="loadAgreementAcceptances()">Refresh</button></div><div id="agreementAcceptanceTable">लोड करने के लिए Refresh दबाएँ।</div></div></div></section>
-<section id="settings" class="tab hidden"><div class="panel"><h3>Group Settings</h3><div class="formgrid"><div class="field"><label>Group Name</label><input id="groupName" value="APNA FUND"></div><div class="field"><label>Monthly Savings (₹)</label><input id="monthly" type="number" value="1000"></div><div class="field"><label>Due Day</label><input id="dueDay" type="number" value="5" min="1" max="28"></div><div class="field"><label>Default Interest (% monthly)</label><input id="defaultRate" type="number" value="2" step="0.1"></div></div><button class="btn" onclick="saveSettings()">सेटिंग सेव करें</button><hr style="border:0;border-top:1px solid var(--line);margin:16px 0"><h3>Admin Password</h3><div class="field"><label>नया पासवर्ड</label><input id="newPass" type="password" minlength="10" placeholder="कम से कम 10 अक्षर"></div><button class="btn secondary" onclick="changePass()">पासवर्ड बदलें</button><div class="notice">यह पासवर्ड केवल इस डिवाइस के लोकल डेमो को लॉक करता है। यह असली सर्वर सुरक्षा या OTP का विकल्प नहीं है।</div><button class="btn danger" onclick="logout()">Logout</button></div></section>
+<section id="settings" class="tab hidden"><div class="panel"><h3>Group Settings</h3><div class="formgrid"><div class="field"><label>Group Name</label><input id="groupName" value="APNA FUND"></div><div class="field"><label>Monthly Savings (₹)</label><input id="monthly" type="number" value="1000"></div><div class="field"><label>Due Day</label><input id="dueDay" type="number" value="5" min="1" max="28"></div><div class="field"><label>Default Interest (% monthly)</label><input id="defaultRate" type="number" value="2" step="0.1"></div></div><button class="btn" onclick="saveSettings()">सेटिंग सेव करें</button><hr style="border:0;border-top:1px solid var(--line);margin:16px 0"><div class="panel"><h3>पुराने Aadhaar डेटा की सुरक्षित सफाई</h3><p class="muted">यह सुविधा केवल Admin Login पर चलेगी। पहले Cloud और इस डिवाइस के डेटा का मिलान होगा, फिर पूरा Backup डाउनलोड होगा। Backup सेव होने की पुष्टि के बाद ही Aadhaar रिकॉर्ड में केवल अंतिम 4 अंक रखे जाएँगे। Members, Savings और Loans नहीं बदले जाएँगे।</p><button class="btn secondary" onclick="window.apnaSafeAadhaarMigration&&window.apnaSafeAadhaarMigration()">Backup लेकर Aadhaar सुरक्षित करें</button><p id="aadhaarMigrationStatus" class="muted">अभी कोई बदलाव नहीं किया गया है।</p></div><hr style="border:0;border-top:1px solid var(--line);margin:16px 0"><h3>Admin Password</h3><div class="field"><label>नया पासवर्ड</label><input id="newPass" type="password" minlength="10" placeholder="कम से कम 10 अक्षर"></div><button class="btn secondary" onclick="changePass()">पासवर्ड बदलें</button><div class="notice">यह पासवर्ड केवल इस डिवाइस के लोकल डेमो को लॉक करता है। यह असली सर्वर सुरक्षा या OTP का विकल्प नहीं है।</div><button class="btn danger" onclick="logout()">Logout</button></div></section>
 <div class="footer">APNA FUND • Admin Portal + Member Ledger • Loan Approval केवल Admin द्वारा</div></main></div><div id="toast" class="toast"></div>
 <script>
 const KEY='apnaFundDemoV2';let db={members:[],savings:[],loans:[],externalLoans:[],settings:{name:'APNA FUND',monthly:1000,dueDay:5,rate:2},pass:null};let active=false;
@@ -485,6 +485,50 @@ async function publishMemberViews(payload){
   return setDoc(doc(store,'memberAccounts',d.id),{memberId,name:m.name||p.name||memberId,phone:p.phone||m.phone||'',profileStatus:'Active',verifiedSavings:ownSavings.filter(x=>x.status==='Verified').reduce((a,x)=>a+x.amount,0),pendingSavings:ownSavings.filter(x=>x.status==='Pending').reduce((a,x)=>a+x.amount,0),savingsEntries:ownSavings,loanEntries:ownLoans,updatedAt:serverTimestamp()});
  }));
 }
+window.apnaSafeAadhaarMigration = async () => {
+ const status=document.getElementById('aadhaarMigrationStatus');
+ const say=(message,kind='')=>{if(status){status.textContent=message;status.className=kind?'tag '+kind:'muted'};window.setCloudSyncStatus(message,kind)};
+ if(!auth.currentUser||auth.currentUser.uid!==ADMIN_UID){say('इस काम के लिए Admin Login जरूरी है।','bad');return false}
+ let originalCloud=null, cloudWasWritten=false;
+ try{
+  say('पहले Cloud और डिवाइस के डेटा का मिलान हो रहा है...','warn');
+  const cloudSnap=await getDoc(groupRef);
+  if(!cloudSnap.exists()||!cloudSnap.data().payload)throw new Error('Firebase में groupData/main Backup नहीं मिला। कोई बदलाव नहीं किया गया।');
+  originalCloud=cloudSnap.data().payload;
+  if(!Array.isArray(originalCloud.members)||!Array.isArray(originalCloud.savings)||!Array.isArray(originalCloud.loans))throw new Error('Cloud डेटा अधूरा है। कोई बदलाव नहीं किया गया।');
+  const localPayload=window.getApnaFundDb();
+  if(stableCloudJSON(localPayload)!==stableCloudJSON(originalCloud))throw new Error('इस डिवाइस और Firebase का डेटा अलग है। पहले अंतर का सुरक्षित मिलान जरूरी है; अभी कुछ नहीं बदला।');
+  const legacyRaw=localStorage.getItem('apnaFundDemoV1');
+  let legacyPayload=null;
+  if(legacyRaw){try{legacyPayload=JSON.parse(legacyRaw)}catch(e){throw new Error('पुराना लोकल रिकॉर्ड पढ़ा नहीं जा सका। कोई बदलाव नहीं किया गया।')}}
+  const countAadhaar=payload=>(payload&&Array.isArray(payload.members)?payload.members:[]).filter(m=>String(m.idType||'').startsWith('Aadhaar')&&String(m.idLast||'').replace(/\\D/g,'').length>4).length;
+  const cloudCount=countAadhaar(originalCloud), legacyCount=countAadhaar(legacyPayload);
+  if(cloudCount+legacyCount===0){say('जाँच पूरी: पुराने रिकॉर्ड में 4 से अधिक Aadhaar अंक नहीं मिले। कोई डेटा नहीं बदला।');return true}
+  const backup={backupType:'APNA FUND pre-migration backup',createdAt:new Date().toISOString(),cloudPayload:originalCloud,localPayload,legacyLocalPayload:legacyPayload};
+  const blob=new Blob([JSON.stringify(backup,null,2)],{type:'application/json'});
+  const url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download='APNA_FUND_BEFORE_AADHAAR_MIGRATION_'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+  if(!confirm('पूरा Backup डाउनलोड शुरू किया गया है। इसमें पुराना संवेदनशील डेटा है—इसे सुरक्षित रखें। क्या आपने Backup फ़ाइल सेव कर ली है? पुष्टि के बिना Aadhaar डेटा नहीं बदलेगा।')){say('Backup सेव होने की पुष्टि नहीं मिली। कोई बदलाव नहीं किया गया।','warn');return false}
+  const sanitize=source=>{const copy=JSON.parse(JSON.stringify(source));let changed=0;if(copy&&Array.isArray(copy.members))for(const m of copy.members){if(String(m.idType||'').startsWith('Aadhaar')){const digits=String(m.idLast||'').replace(/\\D/g,'');if(digits.length>4){m.idLast=digits.slice(-4);changed++}}}return {copy,changed}};
+  const cloudResult=sanitize(originalCloud),legacyResult=sanitize(legacyPayload);
+  if(!cloudResult.changed&&!legacyResult.changed){say('Backup बन गया। पुराने Aadhaar अंक बदलने की जरूरत नहीं मिली।');return true}
+  say('सुरक्षित अपडेट हो रहा है...','warn');
+  await setDoc(groupRef,{payload:cloudResult.copy,updatedAt:serverTimestamp()});
+  cloudWasWritten=true;
+  const verify=await getDoc(groupRef);
+  if(!verify.exists()||stableCloudJSON(verify.data().payload)!==stableCloudJSON(cloudResult.copy))throw new Error('Cloud Read-back Verification असफल हुई।');
+  await publishMemberViews(cloudResult.copy);
+  localStorage.setItem('apnaFundDemoV2',JSON.stringify(cloudResult.copy));
+  if(legacyRaw&&legacyResult.copy)localStorage.setItem('apnaFundDemoV1',JSON.stringify(legacyResult.copy));
+  window.load();window.render();
+  say('सफल: '+cloudResult.changed+' Cloud Member रिकॉर्ड और '+legacyResult.changed+' पुराने लोकल रिकॉर्ड में Aadhaar के केवल अंतिम 4 अंक रखे गए। Backup सुरक्षित रखें।');
+  return true;
+ }catch(e){
+  if(cloudWasWritten&&originalCloud){try{await setDoc(groupRef,{payload:originalCloud,updatedAt:serverTimestamp()});await publishMemberViews(originalCloud);say('अपडेट में समस्या आई। मूल Cloud डेटा वापस रखा गया है। '+(e.message||e),'bad')}catch(rollbackError){say('गंभीर: अपडेट/वापसी दोनों में समस्या। Admin को Firebase में जाँच करनी होगी। '+(e.message||e),'bad')}}else say('कोई डेटा बदलाव नहीं हुआ: '+(e.message||e),'bad');
+  console.error(e);return false;
+ }
+};
 function stableCloudJSON(value){if(Array.isArray(value))return '['+value.map(stableCloudJSON).join(',')+']';if(value&&typeof value==='object')return '{'+Object.keys(value).sort().map(k=>JSON.stringify(k)+':'+stableCloudJSON(value[k])).join(',')+'}';return JSON.stringify(value)}
 window.apnaCloudSave = (payload) => {
  if(!auth.currentUser||auth.currentUser.uid!==ADMIN_UID){window.setCloudSyncStatus('Cloud Sync के लिए Admin Login जरूरी है।','warn');return Promise.resolve(false)}
