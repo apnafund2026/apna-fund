@@ -73,7 +73,7 @@ service cloud.firestore {
     }
 
     match /loanRequests/{loanId} {
-      allow read: if isAdmin() || isApprovedMember();
+      allow read: if isAdmin() || (isApprovedMember() && resource.data.borrowerUid == request.auth.uid);
       allow create: if (isAdmin() && request.resource.data.status == "Pending Approval") || (
         isApprovedMember()
         && loanId.matches("^mreq_[0-9]{10,20}$")
@@ -117,22 +117,6 @@ service cloud.firestore {
     }
 
 
-
-    match /loanVotes/{loanId}/votes/{uid} {
-      allow read: if isAdmin() || (isApprovedMember() && request.auth.uid == uid);
-      allow create: if isApprovedMember()
-        && request.auth.uid == uid
-        && !exists(/databases/$(database)/documents/loanVotes/$(loanId)/votes/$(uid))
-        && request.resource.data.keys().hasOnly(["loanId","uid","memberId","vote","votedAt"])
-        && request.resource.data.loanId == loanId
-        && request.resource.data.uid == request.auth.uid
-        && request.resource.data.memberId == get(/databases/$(database)/documents/members/$(request.auth.uid)).data.memberId
-        && request.resource.data.vote in ["Approve","Not Approve"]
-        && request.resource.data.votedAt == request.time
-        && exists(/databases/$(database)/documents/loanRequests/$(loanId))
-        && get(/databases/$(database)/documents/loanRequests/$(loanId)).data.status == "Pending Approval";
-      allow update, delete: if isAdmin();
-    }
 
     match /paymentRequests/{requestId} {
       allow create: if isApprovedMember()
