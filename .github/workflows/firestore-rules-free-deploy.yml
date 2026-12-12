@@ -1,6 +1,14 @@
 name: APNA FUND - Firestore Rules Validation and Deploy
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "firestore.rules"
+      - "tests/**"
+      - "package.json"
+      - "firebase.rules-test.json"
+      - ".github/workflows/firestore-rules-free-deploy.yml"
   pull_request:
     branches: [main]
     paths:
@@ -26,7 +34,7 @@ concurrency:
 
 jobs:
   validate:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout proposed changes
@@ -41,7 +49,8 @@ jobs:
         run: npm run test:rules && npm run test:loan
 
   deploy:
-    if: github.event_name == 'workflow_dispatch' && inputs.confirm_rules_deploy == true
+    if: (github.event_name == 'workflow_dispatch' && inputs.confirm_rules_deploy == true) || github.event_name == 'push'
+    needs: validate
     runs-on: ubuntu-latest
     steps:
       - name: Checkout main branch
