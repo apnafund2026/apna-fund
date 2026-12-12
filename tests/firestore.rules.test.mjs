@@ -44,7 +44,7 @@ test("member can submit own Savings payment; another member cannot read it", asy
   const db = env.authenticatedContext(MEMBER_UID).firestore();
   const payment = {
     memberUid: MEMBER_UID, memberId: "AF001", type: "Savings",
-    amount: 1000, date: "2026-12-05", utr: "ABCD12345678",
+    amount: 1000, date: "2026-12-05", utr: "ABCD12345678", mode: "Bank Transfer",
     month: "2026-12", loanId: "", status: "Pending",
     createdAt: serverTimestamp()
   };
@@ -58,7 +58,7 @@ test("member cannot verify or alter a submitted payment", async () => {
   await env.withSecurityRulesDisabled(async ctx => {
     await setDoc(doc(ctx.firestore(), "paymentRequests", "utr_ABCD12345678"), {
       memberUid: MEMBER_UID, memberId: "AF001", type: "Savings",
-      amount: 1000, date: "2026-12-05", utr: "ABCD12345678",
+      amount: 1000, date: "2026-12-05", utr: "ABCD12345678", mode: "Bank Transfer",
       month: "2026-12", loanId: "", status: "Pending",
       createdAt: new Date()
     });
@@ -87,7 +87,7 @@ test("member can submit and read only their own loan application; voting is disa
   await env.withSecurityRulesDisabled(async ctx => {
     await setDoc(doc(ctx.firestore(), "loanRequests", "mreq_1765000000001"), {
       loanId: "mreq_1765000000001", borrowerUid: OTHER_UID,
-      borrowerMemberId: "AF002", amount: 3000, rate: 2,
+      borrowerMemberId: "AF002", amount: 3000, rate: 3,
       due: "2027-06-07", purpose: "Private purpose",
       status: "Pending Approval"
     });
@@ -95,7 +95,7 @@ test("member can submit and read only their own loan application; voting is disa
   const db = env.authenticatedContext(MEMBER_UID).firestore();
   await assertSucceeds(setDoc(doc(db, "loanRequests", loanId), {
     loanId, borrowerUid: MEMBER_UID, borrowerMemberId: "AF001",
-    amount: 5000, rate: 2, date: "2026-12-07", due: "2027-06-07",
+    amount: 5000, rate: 3, date: "2026-12-07", due: "2027-06-07",
     purpose: "Emergency", status: "Pending Approval",
     createdAt: serverTimestamp()
   }));
@@ -116,7 +116,7 @@ test("Admin can finalize a pending loan request", async () => {
   await env.withSecurityRulesDisabled(async ctx => {
     await setDoc(doc(ctx.firestore(), "loanRequests", "mreq_1765000000000"), {
       loanId: "mreq_1765000000000", borrowerUid: MEMBER_UID,
-      borrowerMemberId: "AF001", amount: 5000, rate: 2,
+      borrowerMemberId: "AF001", amount: 5000, rate: 3,
       due: "2027-06-07", status: "Pending Approval"
     });
   });
