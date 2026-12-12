@@ -86,7 +86,7 @@ service cloud.firestore {
           get(/databases/$(database)/documents/members/$(request.auth.uid)).data.memberId
         && request.resource.data.amount is number
         && request.resource.data.amount > 0
-        && request.resource.data.rate == 2
+        && request.resource.data.rate == 3
         && request.resource.data.due is string
         && request.resource.data.purpose is string
         && request.resource.data.createdAt == request.time
