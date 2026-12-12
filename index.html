@@ -98,7 +98,27 @@ function loanCalc(x,asOf=dateNow()){
  const finalAccrual=accrue(last,end,principal);regularInterest+=finalAccrual.regular;lateInterest+=finalAccrual.late;days+=finalAccrual.days;lateDays+=finalAccrual.lateDays;interest+=finalAccrual.regular+finalAccrual.late;
  return {principal,regularInterest,lateInterest,interest,total:principal+interest,days,lateDays,lateRate};
 }
-function addRepayment(id){let x=db.loans.find(a=>a.id===id);if(!x)return;let date=prompt('वास्तविक बैंक ट्रांसफर तारीख (YYYY-MM-DD):',dateNow());if(!date||! /^\d{4}-\d{2}-\d{2}$/.test(date))return;let last=(x.repayments||[]).map(p=>p.date).filter(Boolean).sort().pop();if(last&&date<last){toast('पुरानी तारीख की एंट्री नहीं कर सकते; पहले की तारीख वाला भुगतान पहले दर्ज करें');return}let c=loanCalc(x,date),n=Number(prompt('प्राप्त भुगतान राशि (₹):\\nअनुमानित ब्याज: '+money(c.interest)+'\\nमूलधन बकाया: '+money(c.principal)+'\\nकुल अनुमानित बकाया: '+money(c.total)));if(!n||n<=0)return;if(n>c.total+0.005){toast('भुगतान कुल बकाया से अधिक नहीं हो सकता');return}let utr=prompt('UTR / Transaction Reference:','');if(!utr||!/^[A-Za-z0-9]{8,32}$/.test(utr.trim())){toast('सही UTR डालना जरूरी है');return}utr=utr.trim().toUpperCase();if(utrUsed(utr)){toast('यह UTR पहले दर्ज है');return}if(!confirm('क्या बैंक स्टेटमेंट में UTR '+utr+' और '+money(n)+' का मिलान हो गया है?'))return;if(!Array.isArray(x.repayments))x.repayments=[];let interestPart=Math.min(n,c.interest),principalPart=Math.min(c.principal,Math.max(0,n-interestPart));x.interestPaid=Number(x.interestPaid||0)+interestPart;x.principalPaid=Number(x.principalPaid||x.paid||0)+principalPart;x.paid=Number(x.principalPaid);x.repayments.push({date,amount:n,interest:interestPart,principal:principalPart,utr,verified:true});let left=loanCalc(x);if(left.principal<=0.005&&left.interest<=0.005)x.status='Paid';save();toast('भुगतान दर्ज: ब्याज '+money(interestPart)+', मूलधन '+money(principalPart));}
+function addRepayment(id){
+ let x=db.loans.find(a=>a.id===id);if(!x)return;
+ let date=prompt('वास्तविक बैंक ट्रांसफर तारीख (YYYY-MM-DD):',dateNow());
+ if(!date||!/^\\d{4}-\\d{2}-\\d{2}$/.test(date))return;
+ let last=(x.repayments||[]).map(p=>p.date).filter(Boolean).sort().pop();
+ if(last&&date<last){toast('पुरानी तारीख की एंट्री नहीं कर सकते; पहले की तारीख वाला भुगतान पहले दर्ज करें');return}
+ let c=loanCalc(x,date),rateOnDate=memberLoanRateForDate(x.date,date);
+ let rateText=rateOnDate===3?'इस भुगतान तारीख पर लागू दर: 3% प्रति माह (7वें महीने से)':'इस भुगतान तारीख पर लागू दर: 2% प्रति माह (पहले 6 महीने)';
+ if(c.lateDays>0)rateText='लागू दर: पहले 6 महीने 2% और उसके बाद 3% प्रति माह';
+ let n=Number(prompt('प्राप्त भुगतान राशि (₹):\\n'+rateText+'\\nपहले 6 माह का ब्याज: '+money(c.regularInterest)+'\\n7वें माह से ब्याज: '+money(c.lateInterest)+'\\nकुल अनुमानित ब्याज: '+money(c.interest)+'\\nमूलधन बकाया: '+money(c.principal)+'\\nकुल अनुमानित बकाया: '+money(c.total)));
+ if(!n||n<=0)return;if(n>c.total+0.005){toast('भुगतान कुल बकाया से अधिक नहीं हो सकता');return}
+ let utr=prompt('UTR / Transaction Reference:','');if(!utr||!/^[A-Za-z0-9]{8,32}$/.test(utr.trim())){toast('सही UTR डालना जरूरी है');return}
+ utr=utr.trim().toUpperCase();if(utrUsed(utr)){toast('यह UTR पहले दर्ज है');return}
+ if(!confirm('क्या बैंक स्टेटमेंट में UTR '+utr+' और '+money(n)+' का मिलान हो गया है?'))return;
+ if(!Array.isArray(x.repayments))x.repayments=[];
+ let interestPart=Math.min(n,c.interest),principalPart=Math.min(c.principal,Math.max(0,n-interestPart));
+ x.interestPaid=Number(x.interestPaid||0)+interestPart;x.principalPaid=Number(x.principalPaid||x.paid||0)+principalPart;x.paid=Number(x.principalPaid);
+ x.repayments.push({date,amount:n,interest:interestPart,principal:principalPart,utr,verified:true});
+ let left=loanCalc(x);if(left.principal<=0.005&&left.interest<=0.005)x.status='Paid';
+ save();toast('भुगतान दर्ज: ब्याज '+money(interestPart)+', मूलधन '+money(principalPart));
+}
 function monthDiff(a,b){let [ay,am]=a.split('-').map(Number),[by,bm]=b.split('-').map(Number);return (by-ay)*12+(bm-am)}
 function memberSavingsCalc(m,asOf=dateNow()){
  let join=(m.date||asOf).slice(0,7),current=asOf.slice(0,7),start=new Date(join+'-01T00:00:00'),now=new Date(asOf+'T00:00:00');
