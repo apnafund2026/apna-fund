@@ -302,6 +302,13 @@ window.verifyMemberPayment=async(id)=>{
   if(!confirm('क्या आपने अपने बैंक खाते में '+formatMoney(r.amount)+' का '+(r.mode==='Cash'?'Cash भुगतान प्राप्त':'UTR '+(r.utr||'')+' वाला भुगतान प्राप्त')+' होने की पुष्टि कर ली है? Approve करें?'))return;
   const previous=JSON.stringify(window.getApnaFundDb());
   const data=window.getApnaFundDb();
+  const alreadyApplied=(data.savings||[]).some(x=>x.sourcePaymentRequestId===id)||(data.loans||[]).some(x=>(x.repayments||[]).some(p=>p.sourcePaymentRequestId===id));
+  if(alreadyApplied){
+   await updateDoc(ref,{status:'Verified',verifiedAt:serverTimestamp(),verifiedBy:auth.currentUser.uid});
+   await loadPaymentRequests();
+   alert('यह भुगतान पहले ही Ledger में जुड़ चुका था। Request की स्थिति Verified कर दी गई।');
+   return;
+  }
   if(r.utr&&window.apnaUtrAlreadyUsed(r.utr))throw new Error('यह UTR पहले किसी Savings या Loan Repayment में दर्ज है');
   if(r.type==='Savings'){
    if(data.savings.some(x=>x.member===r.memberId&&x.month===r.month&&x.status!=='Rejected'))throw new Error('इस सदस्य की इस महीने की Savings पहले से दर्ज है');
