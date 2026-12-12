@@ -300,6 +300,7 @@ window.verifyMemberPayment=async(id)=>{
   const snap=await getDoc(ref);if(!snap.exists())throw new Error('Request नहीं मिली');
   const r=snap.data();if(r.status!=='Pending')throw new Error('यह Request पहले process हो चुकी है');
   if(!confirm('क्या आपने अपने बैंक खाते में '+formatMoney(r.amount)+' का '+(r.mode==='Cash'?'Cash भुगतान प्राप्त':'UTR '+(r.utr||'')+' वाला भुगतान प्राप्त')+' होने की पुष्टि कर ली है? Approve करें?'))return;
+  const previous=JSON.stringify(window.getApnaFundDb());
   const data=window.getApnaFundDb();
   if(r.utr&&window.apnaUtrAlreadyUsed(r.utr))throw new Error('यह UTR पहले किसी Savings या Loan Repayment में दर्ज है');
   if(r.type==='Savings'){
@@ -317,7 +318,6 @@ window.verifyMemberPayment=async(id)=>{
    loan.repayments=loan.repayments||[];loan.repayments.push({date:r.date,amount:n,interest:interestPart,principal:principalPart,utr:r.utr,verified:true,sourcePaymentRequestId:id});
    const left=loanCalc(loan,r.date);if(left.principal<=0.005&&left.interest<=0.005)loan.status='Paid';
   }
-  const previous=JSON.stringify(window.getApnaFundDb());
   localStorage.setItem('apnaFundDemoV2',JSON.stringify(data));window.load();window.render();
   const synced=window.apnaCloudSave?await window.apnaCloudSave(window.getApnaFundDb()):false;
   if(!synced){localStorage.setItem('apnaFundDemoV2',previous);window.load();window.render();throw new Error('Cloud Sync सफल नहीं हुआ; Payment Request Pending ही रहेगी।')}
