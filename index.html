@@ -255,7 +255,7 @@ window.submitMemberPayment=async()=>{
    month:type==='Savings'?month:'',loanId:type==='LoanRepayment'?loanId:'',
    status:'Pending',createdAt:serverTimestamp()
   });
-  alert('भुगतान जानकारी Admin को भेज दी गई है। बैंक जाँच के बाद स्थिति अपडेट होगी।');
+  alert('भुगतान की जानकारी Admin को भेज दी गई है। Admin द्वारा प्राप्ति की पुष्टि और Approval के बाद ही यह Verified होगा।');
   ['memberPaymentAmount','memberPaymentUtr','memberPaymentLoanId'].forEach(id=>document.getElementById(id).value='');
   await loadOwnPaymentRequests();
  }catch(e){alert(e.code==='permission-denied'?'यह UTR पहले इस्तेमाल हुआ हो सकता है या Firebase Rules अपडेट नहीं हैं। Admin से संपर्क करें।':'भुगतान जानकारी जमा नहीं हुई: '+e.message)}
@@ -299,12 +299,12 @@ window.verifyMemberPayment=async(id)=>{
  try{
   const snap=await getDoc(ref);if(!snap.exists())throw new Error('Request नहीं मिली');
   const r=snap.data();if(r.status!=='Pending')throw new Error('यह Request पहले process हो चुकी है');
-  if(!confirm('आपके बैंक खाते में UTR '+r.utr+' और '+formatMoney(r.amount)+' का पैसा आ गया है?'))return;
+  if(!confirm('क्या आपने अपने बैंक खाते में '+formatMoney(r.amount)+' का '+(r.mode==='Cash'?'Cash भुगतान प्राप्त':'UTR '+(r.utr||'')+' वाला भुगतान प्राप्त')+' होने की पुष्टि कर ली है? Approve करें?'))return;
   const data=window.getApnaFundDb();
-  if(window.apnaUtrAlreadyUsed(r.utr))throw new Error('यह UTR पहले किसी Savings या Loan Repayment में दर्ज है');
+  if(r.utr&&window.apnaUtrAlreadyUsed(r.utr))throw new Error('यह UTR पहले किसी Savings या Loan Repayment में दर्ज है');
   if(r.type==='Savings'){
    if(data.savings.some(x=>x.member===r.memberId&&x.month===r.month&&x.status!=='Rejected'))throw new Error('इस सदस्य की इस महीने की Savings पहले से दर्ज है');
-   if(data.savings.some(x=>String(x.utr||'').toUpperCase()===String(r.utr).toUpperCase()))throw new Error('यह UTR पहले से Savings में दर्ज है');
+   if(r.utr&&data.savings.some(x=>String(x.utr||'').toUpperCase()===String(r.utr).toUpperCase()))throw new Error('यह UTR पहले से Savings में दर्ज है');
    data.savings.push({id:Date.now(),member:r.memberId,month:r.month,amount:Number(r.amount),utr:r.utr,date:r.date,status:'Verified',verifiedAt:new Date().toISOString(),verifiedBy:'Admin',sourcePaymentRequestId:id});
   }else{
    const loan=data.loans.find(x=>String(x.id)===String(r.loanId)&&x.member===r.memberId&&['Approved','Paid'].includes(x.status));
