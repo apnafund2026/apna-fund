@@ -86,7 +86,7 @@ service cloud.firestore {
           get(/databases/$(database)/documents/members/$(request.auth.uid)).data.memberId
         && request.resource.data.amount is number
         && request.resource.data.amount > 0
-        && request.resource.data.rate == 2
+        && request.resource.data.rate == 3
         && request.resource.data.due is string
         && request.resource.data.purpose is string
         && request.resource.data.createdAt == request.time
@@ -121,22 +121,24 @@ service cloud.firestore {
     match /paymentRequests/{requestId} {
       allow create: if isApprovedMember()
         && !exists(/databases/$(database)/documents/paymentRequests/$(requestId))
-        && requestId.matches("^utr_[A-Z0-9]{8,32}$")
-        && requestId == "utr_" + request.resource.data.utr
-        && request.resource.data.keys().hasAll(["memberUid","memberId","type","amount","date","utr","month","loanId","status","createdAt"])
-        && request.resource.data.keys().hasOnly(["memberUid","memberId","type","amount","date","utr","month","loanId","status","createdAt"])
+        && request.resource.data.keys().hasAll(["memberUid","memberId","type","amount","date","utr","mode","month","loanId","status","createdAt"])
+        && request.resource.data.keys().hasOnly(["memberUid","memberId","type","amount","date","utr","mode","month","loanId","status","createdAt"])
         && request.resource.data.memberUid == request.auth.uid
         && request.resource.data.memberId == get(/databases/$(database)/documents/members/$(request.auth.uid)).data.memberId
-        && request.resource.data.utr is string
-        && request.resource.data.utr.matches("^[A-Z0-9]{8,32}$")
         && request.resource.data.amount is number
         && request.resource.data.amount > 0
         && request.resource.data.date is string
         && request.resource.data.date.matches("^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
-        && request.resource.data.month is string
+        && request.resource.data.mode in ["Bank Transfer","PhonePe","Google Pay","Other UPI","Cash"]
         && request.resource.data.type in ["Savings","LoanRepayment"]
         && request.resource.data.status == "Pending"
         && request.resource.data.createdAt == request.time
+        && (request.resource.data.mode == "Cash"
+          ? requestId.matches("^cash_[A-Z0-9]{2,20}_[0-9]{10,20}$") && request.resource.data.utr == ""
+          : requestId.matches("^utr_[A-Z0-9]{8,32}$")
+            && requestId == "utr_" + request.resource.data.utr
+            && request.resource.data.utr is string
+            && request.resource.data.utr.matches("^[A-Z0-9]{8,32}$"))
         && (request.resource.data.type == "Savings"
           ? request.resource.data.month.matches("^[0-9]{4}-[0-9]{2}$")
           : request.resource.data.loanId is string);
