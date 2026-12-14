@@ -15,6 +15,12 @@ service cloud.firestore {
     match /groupData/{docId} {
       allow read, write: if isAdmin() && docId == "main";
     }
+    // Immutable device-conflict backups. Only the Admin can create/read them.
+    // Clients cannot edit or delete a saved backup.
+    match /groupBackups/{backupId} {
+      allow read, create: if isAdmin();
+      allow update, delete: if false;
+    }
     match /members/{uid} {
       allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
       allow create, update, delete: if isAdmin();
