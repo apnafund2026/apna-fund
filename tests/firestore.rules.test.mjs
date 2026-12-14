@@ -125,3 +125,22 @@ test("Admin can finalize a pending loan request", async () => {
     status: "Approved", finalizedBy: ADMIN_UID, finalizedAt: serverTimestamp()
   }));
 });
+
+test("only Admin can create and read immutable local conflict backups", async () => {
+  const adminDb = env.authenticatedContext(ADMIN_UID).firestore();
+  const backup = {
+    backupType: "APNA FUND local data before Cloud restore",
+    adminUid: ADMIN_UID,
+    payload: { members: [{ id: "AF001" }], savings: [], loans: [] },
+    createdAtISO: "2026-12-14T10:00:00.000Z",
+    createdAt: serverTimestamp()
+  };
+  await assertSucceeds(setDoc(doc(adminDb, "groupBackups", "local_test_001"), backup));
+  await assertSucceeds(getDoc(doc(adminDb, "groupBackups", "local_test_001")));
+  await assertFails(updateDoc(doc(adminDb, "groupBackups", "local_test_001"), {
+    payload: { members: [], savings: [], loans: [] }
+  }));
+  const memberDb = env.authenticatedContext(MEMBER_UID).firestore();
+  await assertFails(getDoc(doc(memberDb, "groupBackups", "local_test_001")));
+  await assertFails(setDoc(doc(memberDb, "groupBackups", "local_member_001"), backup));
+});
