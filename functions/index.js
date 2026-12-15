@@ -7,15 +7,25 @@ initializeApp();
 const db = getFirestore();
 const ADMIN_UID = "s6K2AHjAqvdGRKhQ3ryrz2GPyAC3";
 
+function stable(value) {
+  if (value && typeof value.toMillis === "function") return {__timestamp:value.toMillis()};
+  if (Array.isArray(value)) return value.map(stable);
+  if (value && typeof value === "object") return Object.fromEntries(
+    Object.keys(value).sort().map(k => [k, stable(value[k])])
+  );
+  return value;
+}
 async function archiveCollection(backupRef, name, docs) {
-  const records = docs.map(d => ({id:d.id, data:d.data()}));
-  // Keep each archive record below Firestore's document-size limit.
-  for (let i=0; i<records.length; i++) {
-    await backupRef.collection("records").doc(name+"__"+records[i].id).set({
-      collection:name, documentId:records[i].id, data:records[i].data
-    });
+  for (const d of docs) {
+    const archiveDoc = backupRef.collection("records").doc(name+"__"+d.id);
+    const data = {collection:name, documentId:d.id, data:d.data()};
+    await archiveDoc.set(data);
+    const check = await archiveDoc.get();
+    if (!check.exists || JSON.stringify(stable(check.data())) !== JSON.stringify(stable(data))) {
+      throw new HttpsError("data-loss", "Backup read-back verify असफल: "+name+"/"+d.id);
+    }
   }
-  return records.length;
+  return docs.length;
 }
 
 exports.clearTestData = onCall({region:"us-central1", timeoutSeconds:540, memory:"1GiB"}, async (request) => {
@@ -37,7 +47,7 @@ exports.clearTestData = onCall({region:"us-central1", timeoutSeconds:540, memory
 
   const collectionNames = [
     "members", "memberAccounts", "publicInvites", "registrationRequests",
-    "loanRequests", "paymentRequests", "agreementAcceptances"
+    "loanRequests", "paymentRequests", "agreementAcceptances", "groupSummary", "publicLoans"
   ];
   const snapshots = {};
   for (const name of collectionNames) snapshots[name] = await db.collection(name).get();
@@ -53,9 +63,15 @@ exports.clearTestData = onCall({region:"us-central1", timeoutSeconds:540, memory
     createdAtISO:new Date().toISOString(),
     adminUid:request.auth.uid,
     status:"archiving",
-    preservedSettings:settings,
-    groupPayload:original
+    preservedSettings:settings
   });
+  const groupRecord = {collection:"groupData",documentId:"main",data:groupSnap.exists?groupSnap.data():null};
+  const groupArchive = backupRef.collection("records").doc("groupData__main");
+  await groupArchive.set(groupRecord);
+  const groupArchiveCheck = await groupArchive.get();
+  if (!groupArchiveCheck.exists || JSON.stringify(stable(groupArchiveCheck.data())) !== JSON.stringify(stable(groupRecord))) {
+    throw new HttpsError("data-loss", "मुख्य Group Data Backup verify नहीं हुआ; कोई डेटा नहीं हटाया गया।");
+  }
   let archivedCount = 1;
   for (const name of collectionNames) {
     archivedCount += await archiveCollection(backupRef, name, snapshots[name].docs);
@@ -67,7 +83,8 @@ exports.clearTestData = onCall({region:"us-central1", timeoutSeconds:540, memory
   }
   await backupRef.update({status:"verified", archivedDocuments:archivedCount, verifiedAt:FieldValue.serverTimestamp()});
   const verify = await backupRef.get();
-  if (!verify.exists || verify.data().status !== "verified" || verify.data().adminUid !== request.auth.uid) {
+  const archivedRootRecords = await backupRef.collection("records").get();
+  if (!verify.exists || verify.data().status !== "verified" || verify.data().adminUid !== request.auth.uid || archivedRootRecords.size !== archivedCount) {
     throw new HttpsError("data-loss", "Cleanup archive verify नहीं हुआ; कोई डेटा नहीं हटाया गया।");
   }
 
