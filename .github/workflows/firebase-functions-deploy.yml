@@ -1,11 +1,5 @@
 name: APNA FUND - Deploy Cleanup Function
 on:
-  push:
-    branches: [main]
-    paths:
-      - "functions/**"
-      - "firebase.json"
-      - ".github/workflows/firebase-functions-deploy.yml"
   workflow_dispatch:
     inputs:
       confirm_deploy:
