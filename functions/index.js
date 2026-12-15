@@ -77,6 +77,7 @@ exports.clearTestData = onCall({region:"us-central1", timeoutSeconds:540, memory
     archivedCount += await archiveCollection(backupRef, name, snapshots[name].docs);
   }
   const statusSnap = await db.collection("memberLoanStatus").get();
+  archivedCount += await archiveCollection(backupRef, "memberLoanStatus", statusSnap.docs);
   for (const d of statusSnap.docs) {
     const sub = await d.ref.collection("requests").get();
     archivedCount += await archiveCollection(backupRef, "memberLoanStatus_"+d.id+"_requests", sub.docs);
