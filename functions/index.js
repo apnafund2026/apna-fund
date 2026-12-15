@@ -88,13 +88,10 @@ exports.clearTestData = onCall({region:"us-central1", timeoutSeconds:540, memory
     throw new HttpsError("data-loss", "Cleanup archive verify नहीं हुआ; कोई डेटा नहीं हटाया गया।");
   }
 
-  // Delete member-only Authentication users; the Admin UID is explicitly excluded.
-  const deletableUids = memberUids.filter(uid => uid !== ADMIN_UID);
-  let deletedMemberAccounts = 0;
-  for (let i=0; i<deletableUids.length; i+=100) {
-    const result = await getAuth().deleteUsers(deletableUids.slice(i,i+100));
-    deletedMemberAccounts += result.successCount;
-  }
+  // Authentication users are deliberately preserved by this first release.
+  // Deleting accounts is a separate irreversible operation and must be handled
+  // only after the Admin reviews the archived UID list in Firebase Console.
+  const deletedMemberAccounts = 0;
 
   const deleteDocs = async (docs) => {
     for (let i=0; i<docs.length; i+=400) {
@@ -103,7 +100,12 @@ exports.clearTestData = onCall({region:"us-central1", timeoutSeconds:540, memory
       await batch.commit();
     }
   };
-  for (const name of collectionNames) await deleteDocs(snapshots[name].docs);
+  for (const name of collectionNames) {
+    const docs = name === "members"
+      ? snapshots[name].docs.filter(d => d.id !== ADMIN_UID && d.data().role === "member")
+      : snapshots[name].docs;
+    await deleteDocs(docs);
+  }
   for (const d of statusSnap.docs) {
     const sub = await d.ref.collection("requests").get();
     await deleteDocs(sub.docs);
@@ -130,5 +132,5 @@ exports.clearTestData = onCall({region:"us-central1", timeoutSeconds:540, memory
   if (!check.exists || !p || p.members.length || p.savings.length || p.loans.length) {
     throw new HttpsError("data-loss", "Cleanup के बाद खाली डेटा Verify नहीं हुआ। Archive सुरक्षित है।");
   }
-  return {ok:true, backupId, archivedDocuments:archivedCount, deletedDocuments:collectionNames.reduce((n,k)=>n+snapshots[k].size,0), deletedMemberAccounts, payload:cleanPayload};
+  return {ok:true, backupId, archivedDocuments:archivedCount, deletedDocuments:collectionNames.reduce((n,k)=>n+(k==="members"?snapshots[k].docs.filter(d=>d.id!==ADMIN_UID&&d.data().role==="member").length:snapshots[k].size),0), deletedMemberAccounts, authenticationAccountsPreserved:true, payload:cleanPayload};
 });
