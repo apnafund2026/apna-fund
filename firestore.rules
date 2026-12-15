@@ -21,6 +21,10 @@ service cloud.firestore {
       allow read, create: if isAdmin();
       allow update, delete: if false;
     }
+    match /groupBackups/{backupId}/records/{recordId} {
+      allow read, create: if isAdmin();
+      allow update, delete: if false;
+    }
     match /members/{uid} {
       allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
       allow create, update, delete: if isAdmin();
